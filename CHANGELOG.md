@@ -1,3 +1,11 @@
+## [1.65.1](https://github.com/punya199/demo-app-backend/compare/v1.65.0...v1.65.1) (2026-12-02)
+
+
+### Fix
+
+* clear remaining unsafe-argument lint warnings in specs ([360cf72](https://github.com/punya199/demo-app-backend/commit/360cf72f94247ec2eda50283763bdc2da86a04f5))
+* remove any-typed lint errors in house-rent and attachment specs ([22bce2e](https://github.com/punya199/demo-app-backend/commit/22bce2ef5fb0284aaca2e82895a55ff27ea070ed))
+
 # [1.65.0](https://github.com/punya199/demo-app-backend/compare/v1.64.1...v1.65.0) (2026-12-02)
 
 
