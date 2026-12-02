@@ -40,6 +40,7 @@ describe('AppConfigService (real database)', () => {
     const fresh = new AppConfigService(dataSource.getRepository(AppConfigEntity))
     await expect(fresh.get()).resolves.toEqual({
       AUTH_PASSWORD_ENABLED: false,
+      AUTH_GOOGLE_ENABLED: true,
       GOOGLE_AUTO_CREATE_USERS: true,
     })
   })

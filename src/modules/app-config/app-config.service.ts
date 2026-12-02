@@ -52,12 +52,13 @@ export class AppConfigService implements OnModuleInit {
       )
     }
     const row = (await this.repo.findOne({ where: {} })) ?? this.repo.create({ data: {} })
-    const next = appConfigSchema.parse({ ...appConfigDefaults, ...row.data, ...parsed.data })
+    const next = appConfigSchema.parse({ ...row.data, ...parsed.data })
 
-    // Without Google sign-in nobody but the super-admin break-glass login could get in.
-    if (!next.AUTH_PASSWORD_ENABLED && !appConfig.GOOGLE_CLIENT_ID) {
+    // At least one sign-in method must work, or only the super-admin break-glass login is left.
+    const googleUsable = next.AUTH_GOOGLE_ENABLED && !!appConfig.GOOGLE_CLIENT_ID
+    if (!next.AUTH_PASSWORD_ENABLED && !googleUsable) {
       throw new ConflictException(
-        'Cannot turn off password login while GOOGLE_CLIENT_ID is not configured'
+        'Password login can only be off while Google sign-in is enabled and GOOGLE_CLIENT_ID is configured'
       )
     }
 
@@ -70,7 +71,7 @@ export class AppConfigService implements OnModuleInit {
 
   private async load(): Promise<AppConfig> {
     const row = await this.repo.findOne({ where: {} })
-    const value = appConfigSchema.parse({ ...appConfigDefaults, ...row?.data })
+    const value = appConfigSchema.parse(row?.data ?? {})
     this.cache = { value, loadedAt: Date.now() }
     return value
   }

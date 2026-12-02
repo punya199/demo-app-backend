@@ -14,7 +14,11 @@ import { InMemoryKvStore } from '../kv-store/in-memory-kv-store'
 import { KvStore } from '../kv-store/kv-store'
 import { AuthService } from './auth.service'
 
-const appCfg = { AUTH_PASSWORD_ENABLED: true, GOOGLE_AUTO_CREATE_USERS: false }
+const appCfg = {
+  AUTH_PASSWORD_ENABLED: true,
+  AUTH_GOOGLE_ENABLED: true,
+  GOOGLE_AUTO_CREATE_USERS: false,
+}
 
 describe('AuthService', () => {
   let service: AuthService

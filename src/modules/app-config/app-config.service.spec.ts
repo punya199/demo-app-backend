@@ -38,7 +38,11 @@ describe('AppConfigService', () => {
   it('merges a partial patch and keeps the other keys', async () => {
     row = { data: { AUTH_PASSWORD_ENABLED: false } }
     const result = await service.update({ GOOGLE_AUTO_CREATE_USERS: true }, 'user-1')
-    expect(result).toEqual({ AUTH_PASSWORD_ENABLED: false, GOOGLE_AUTO_CREATE_USERS: true })
+    expect(result).toEqual({
+      AUTH_PASSWORD_ENABLED: false,
+      AUTH_GOOGLE_ENABLED: true,
+      GOOGLE_AUTO_CREATE_USERS: true,
+    })
     expect(repo.save).toHaveBeenCalledWith(
       expect.objectContaining({ updaterId: 'user-1', data: result })
     )
@@ -48,6 +52,7 @@ describe('AppConfigService', () => {
     row = { data: { AUTH_PASSWORD_ENABLED: false } }
     await expect(service.update({}, 'user-1')).resolves.toEqual({
       AUTH_PASSWORD_ENABLED: false,
+      AUTH_GOOGLE_ENABLED: true,
       GOOGLE_AUTO_CREATE_USERS: false,
     })
   })
@@ -66,6 +71,26 @@ describe('AppConfigService', () => {
       ConflictException
     )
     expect(repo.save).not.toHaveBeenCalled()
+  })
+
+  it('409 when turning Google off while password login is off', async () => {
+    row = { data: { AUTH_PASSWORD_ENABLED: false } }
+    await expect(service.update({ AUTH_GOOGLE_ENABLED: false }, 'user-1')).rejects.toBeInstanceOf(
+      ConflictException
+    )
+    expect(repo.save).not.toHaveBeenCalled()
+  })
+
+  it('409 when turning both methods off in one patch', async () => {
+    await expect(
+      service.update({ AUTH_PASSWORD_ENABLED: false, AUTH_GOOGLE_ENABLED: false }, 'user-1')
+    ).rejects.toBeInstanceOf(ConflictException)
+  })
+
+  it('turning Google off is fine while password login is on', async () => {
+    await expect(service.update({ AUTH_GOOGLE_ENABLED: false }, 'user-1')).resolves.toMatchObject({
+      AUTH_GOOGLE_ENABLED: false,
+    })
   })
 
   it('a patch refreshes the cache at once; otherwise the cache expires after the TTL', async () => {
