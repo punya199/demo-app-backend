@@ -1,3 +1,10 @@
+# [1.68.0](https://github.com/punya199/demo-app-backend/compare/v1.67.0...v1.68.0) (2026-12-02)
+
+
+### New
+
+* LINE LIFF sign-in and linking ([7033ba8](https://github.com/punya199/demo-app-backend/commit/7033ba86ecef898df41f475b31a8a023cf04801a))
+
 # [1.67.0](https://github.com/punya199/demo-app-backend/compare/v1.66.0...v1.67.0) (2026-12-02)
 
 
