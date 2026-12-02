@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { plainToInstance } from 'class-transformer'
 import { EntityManager, ILike, In, Not, Repository } from 'typeorm'
 import { PermissionsEntity } from '../../db/entities/permissions'
+import { EnumIdentityProvider, UserIdentityEntity } from '../../db/entities/user-identity.entity'
 import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { permissionActionHelper } from '../../utils/permission-helper'
 import { comparePassword, hashPassword } from '../../utils/password-helper'
@@ -20,7 +21,9 @@ export class UserService {
     @InjectRepository(UserEntity)
     private userRepo: Repository<UserEntity>,
     @InjectRepository(PermissionsEntity)
-    private permissionsRepo: Repository<PermissionsEntity>
+    private permissionsRepo: Repository<PermissionsEntity>,
+    @InjectRepository(UserIdentityEntity)
+    private identityRepo: Repository<UserIdentityEntity>
   ) {}
 
   async getMe(userId: string) {
@@ -79,7 +82,21 @@ export class UserService {
         createdAt: 'DESC',
       },
     })
-    return { users }
+    // Admin-only list: shows who has linked Google, with the (display-only) email.
+    const identities = await this.identityRepo.find({
+      where: { provider: EnumIdentityProvider.GOOGLE },
+      select: { userId: true, email: true },
+    })
+    const emailByUser = new Map(identities.map(identity => [identity.userId, identity.email]))
+    // assign onto the entity instances so ClassSerializerInterceptor keeps hiding @Exclude fields
+    return {
+      users: users.map(user =>
+        Object.assign(user, {
+          googleLinked: emailByUser.has(user.id),
+          googleEmail: emailByUser.get(user.id) ?? null,
+        })
+      ),
+    }
   }
 
   // Active users only: inactive and blocked accounts are not waited on (an admin can relink them).

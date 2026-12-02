@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { PermissionsEntity } from '../../db/entities/permissions'
+import { EnumIdentityProvider, UserIdentityEntity } from '../../db/entities/user-identity.entity'
 import * as passwordHelper from '../../utils/password-helper'
 import { UserController } from './user.controller'
 import { UserService } from './user.service'
@@ -16,7 +17,9 @@ describe('UserService', () => {
     update: jest.Mock
     softDelete: jest.Mock
     createQueryBuilder: jest.Mock
+    find: jest.Mock
   }
+  let identityRepo: { find: jest.Mock }
 
   beforeEach(async () => {
     userRepo = {
@@ -26,13 +29,16 @@ describe('UserService', () => {
       update: jest.fn(),
       softDelete: jest.fn(),
       createQueryBuilder: jest.fn(),
+      find: jest.fn(),
     }
+    identityRepo = { find: jest.fn() }
 
     const module = await Test.createTestingModule({
       providers: [
         UserService,
         { provide: getRepositoryToken(UserEntity), useValue: userRepo },
         { provide: getRepositoryToken(PermissionsEntity), useValue: {} },
+        { provide: getRepositoryToken(UserIdentityEntity), useValue: identityRepo },
       ],
     }).compile()
 
@@ -138,6 +144,39 @@ describe('UserService', () => {
         { role: UserRole.ADMIN, status: EnumUserStatus.ACTIVE }
       )
       expect(result.user).toBeDefined()
+    })
+  })
+
+  describe('getUsers', () => {
+    it('marks each user with the linked Google email, or unlinked', async () => {
+      userRepo.find.mockResolvedValue([
+        { id: 'u-1', username: 'linked' },
+        { id: 'u-2', username: 'plain' },
+      ])
+      identityRepo.find.mockResolvedValue([{ userId: 'u-1', email: 'a@corp.example' }])
+
+      const { users } = await service.getUsers()
+
+      expect(identityRepo.find).toHaveBeenCalledWith({
+        where: { provider: EnumIdentityProvider.GOOGLE },
+        select: { userId: true, email: true },
+      })
+      expect(users).toEqual([
+        { id: 'u-1', username: 'linked', googleLinked: true, googleEmail: 'a@corp.example' },
+        { id: 'u-2', username: 'plain', googleLinked: false, googleEmail: null },
+      ])
+    })
+
+    it('keeps the entity instances so @Exclude fields stay hidden', async () => {
+      class Fake {
+        id = 'u-1'
+      }
+      userRepo.find.mockResolvedValue([new Fake()])
+      identityRepo.find.mockResolvedValue([])
+
+      const { users } = await service.getUsers()
+
+      expect(users[0]).toBeInstanceOf(Fake)
     })
   })
 
