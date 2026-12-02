@@ -1,3 +1,11 @@
+# [1.66.0](https://github.com/punya199/demo-app-backend/compare/v1.65.1...v1.66.0) (2026-12-02)
+
+
+### New
+
+* add AUTH_GOOGLE_ENABLED switch and define app-config defaults in the Zod schema ([decbc2f](https://github.com/punya199/demo-app-backend/commit/decbc2ff27992f3f3ab463ed6ad906c575f79602))
+* move password-login and Google auto-create switches to DB-backed app config ([cf8857a](https://github.com/punya199/demo-app-backend/commit/cf8857a41dfe53c36932604c976d0b48773bea4c))
+
 ## [1.65.1](https://github.com/punya199/demo-app-backend/compare/v1.65.0...v1.65.1) (2026-12-02)
 
 
