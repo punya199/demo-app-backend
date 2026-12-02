@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { InjectRepository } from '@nestjs/typeorm'
 import { randomBytes } from 'crypto'
@@ -7,7 +7,8 @@ import { authenticator } from 'otplib'
 import * as QRCode from 'qrcode'
 import { Repository } from 'typeorm'
 import { PermissionsEntity } from '../../db/entities/permissions'
-import { EnumUserStatus, UserEntity } from '../../db/entities/user.entity'
+import appConfig from '../../config/app-config'
+import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { AppBadRequestException } from '../../utils/exception'
 import { comparePassword, hashPassword } from '../../utils/password-helper'
 import { decryptTotpSecret, encryptTotpSecret } from '../../utils/totp-crypto'
@@ -34,7 +35,11 @@ export class AuthService {
     private permissionsRepo: Repository<PermissionsEntity>
   ) {}
 
-  async login(dto: LoginDto, rememberDeviceToken?: string) {
+  async login(dto: LoginDto, rememberDeviceToken?: string, opts?: { superAdminOnly?: boolean }) {
+    if (!appConfig.AUTH_PASSWORD_ENABLED && !opts?.superAdminOnly) {
+      throw new ForbiddenException('ปิดการเข้าสู่ระบบด้วยรหัสผ่านแล้ว')
+    }
+
     // Lazy expiry cleanup: there is no cron (Cloud Run has no CPU while idle).
     await this.kv.deleteExpired()
 
@@ -54,6 +59,12 @@ export class AuthService {
 
     if (!user) {
       throw new Error('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง')
+    }
+
+    // Break-glass route: refuse other roles before the password is looked at, so this route can
+    // never be used to guess passwords of, or lock out (5 wrong guesses block), ordinary users.
+    if (opts?.superAdminOnly && user.role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('เฉพาะผู้ดูแลระบบสูงสุดเท่านั้น')
     }
 
     if (user.status === EnumUserStatus.INACTIVE) {

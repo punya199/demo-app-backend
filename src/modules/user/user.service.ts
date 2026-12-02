@@ -5,7 +5,7 @@ import { plainToInstance } from 'class-transformer'
 import { EntityManager, ILike, In, Not, Repository } from 'typeorm'
 import { PermissionsEntity } from '../../db/entities/permissions'
 import { EnumIdentityProvider, UserIdentityEntity } from '../../db/entities/user-identity.entity'
-import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
+import { EnumUserStatus, UserEntity } from '../../db/entities/user.entity'
 import { permissionActionHelper } from '../../utils/permission-helper'
 import { comparePassword, hashPassword } from '../../utils/password-helper'
 import { ChangePasswordDto } from './dto/change-password.dto'
@@ -13,7 +13,6 @@ import { EditRoleUserDto } from './dto/edit-role-user'
 import { EditUserPermissionsDto } from './dto/edit-user-permissions.dto'
 import { GetMeResponseDto } from './dto/get-me.dto'
 import { GetUserOptionsParamsDto } from './dto/get-user-options.dto'
-import { RegisterUserDto } from './dto/register-user'
 
 @Injectable()
 export class UserService {
@@ -121,26 +120,6 @@ export class UserService {
     return { nickname }
   }
 
-  async registerUser(dto: RegisterUserDto) {
-    const checkUser = await this.userRepo.findOne({
-      where: { username: dto.username },
-    })
-    if (checkUser) {
-      throw new HttpException(
-        {
-          message: 'มีชื่อนี้อยู่แล้ว',
-        },
-        HttpStatus.BAD_REQUEST
-      )
-    }
-    const user = this.userRepo.create({
-      ...dto,
-      nickname: dto.username,
-      password: await hashPassword(dto.password),
-      role: UserRole.USER,
-    })
-    return this.userRepo.save(user)
-  }
   async editRoleUser(userId: string, dto: EditRoleUserDto) {
     const user = await this.userRepo.findOne({
       select: {
