@@ -49,6 +49,9 @@ export const appConfig = {
   // Optional - Google sign-in is disabled (503) while GOOGLE_CLIENT_ID is empty.
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? '',
   GOOGLE_ALLOWED_DOMAIN: process.env.GOOGLE_ALLOWED_DOMAIN ?? '',
+
+  // Number of reverse proxies in front of the app (0 = none). Needed so req.ip is the real client.
+  TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? 0),
 }
 
 type IConfigKey = keyof typeof appConfig
@@ -114,6 +117,11 @@ const joiObject: IJoiObject = {
     .optional()
     .description('Service account private key for the paojiao-ledger Google Sheet (Phase B)'),
 
+  TRUST_PROXY_HOPS: Joi.number()
+    .integer()
+    .min(0)
+    .optional()
+    .description('Reverse proxies in front'),
   GOOGLE_CLIENT_ID: Joi.string().allow('').optional().description('Google OAuth web client id'),
   GOOGLE_ALLOWED_DOMAIN: Joi.string()
     .when('GOOGLE_CLIENT_ID', {

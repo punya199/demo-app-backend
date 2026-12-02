@@ -1,7 +1,15 @@
-import { BadRequestException, ConflictException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+} from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { EnumIdentityProvider, UserIdentityEntity } from '../../../db/entities/user-identity.entity'
+import { EnumUserStatus, UserRole } from '../../../db/entities/user.entity'
+import { InMemoryKvStore } from '../../kv-store/in-memory-kv-store'
+import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
 import { GoogleAuthService } from './google-auth.service'
 import { verifyGoogleIdToken } from './google-verifier'
@@ -19,7 +27,7 @@ describe('GoogleAuthService link / unlink / status', () => {
     create: jest.Mock
     softRemove: jest.Mock
   }
-  let authService: { verifyUserPassword: jest.Mock }
+  let authService: { verifyUserPassword: jest.Mock; issueTokens: jest.Mock }
 
   beforeEach(async () => {
     identityRepo = {
@@ -28,7 +36,10 @@ describe('GoogleAuthService link / unlink / status', () => {
       create: jest.fn().mockImplementation((v: unknown) => v),
       softRemove: jest.fn().mockResolvedValue(undefined),
     }
-    authService = { verifyUserPassword: jest.fn().mockResolvedValue(undefined) }
+    authService = {
+      verifyUserPassword: jest.fn().mockResolvedValue(undefined),
+      issueTokens: jest.fn().mockResolvedValue({ accessToken: 'a', refreshToken: 'r' }),
+    }
     verify.mockReset().mockResolvedValue({ subject: 'sub-1', email: 'a@corp.example' })
 
     const module = await Test.createTestingModule({
@@ -36,6 +47,7 @@ describe('GoogleAuthService link / unlink / status', () => {
         GoogleAuthService,
         { provide: getRepositoryToken(UserIdentityEntity), useValue: identityRepo },
         { provide: AuthService, useValue: authService },
+        { provide: KvStore, useValue: new InMemoryKvStore() },
       ],
     }).compile()
     service = module.get(GoogleAuthService)
@@ -93,5 +105,56 @@ describe('GoogleAuthService link / unlink / status', () => {
     })
     identityRepo.findOne.mockResolvedValueOnce(null)
     await expect(service.status('user-1')).resolves.toEqual({ linked: false, email: null })
+  })
+
+  describe('login', () => {
+    const activeUser = {
+      id: 'u-1',
+      username: 'tester',
+      role: UserRole.USER,
+      status: EnumUserStatus.ACTIVE,
+    }
+    const identityOf = (user: unknown) => ({ subject: 'sub-1', user })
+
+    it('issues tokens for a linked active user', async () => {
+      identityRepo.findOne.mockResolvedValue(identityOf(activeUser))
+      await expect(service.login('tok', '1.1.1.1')).resolves.toEqual({
+        accessToken: 'a',
+        refreshToken: 'r',
+      })
+      expect(authService.issueTokens).toHaveBeenCalledWith(activeUser)
+    })
+
+    it('answers 403 for an unknown Google account', async () => {
+      identityRepo.findOne.mockResolvedValue(null)
+      await expect(service.login('tok', '1.1.1.1')).rejects.toBeInstanceOf(ForbiddenException)
+      expect(authService.issueTokens).not.toHaveBeenCalled()
+    })
+
+    it.each([EnumUserStatus.INACTIVE, EnumUserStatus.BLOCKED])(
+      'refuses a %s user',
+      async status => {
+        identityRepo.findOne.mockResolvedValue(identityOf({ ...activeUser, status }))
+        await expect(service.login('tok', '1.1.1.1')).rejects.toBeInstanceOf(BadRequestException)
+        expect(authService.issueTokens).not.toHaveBeenCalled()
+      }
+    )
+
+    it('answers 403 when the linked user was soft-deleted', async () => {
+      identityRepo.findOne.mockResolvedValue(identityOf(null))
+      await expect(service.login('tok', '1.1.1.1')).rejects.toBeInstanceOf(ForbiddenException)
+    })
+
+    it('throttles the 11th attempt from one ip within a minute, before verifying the token', async () => {
+      identityRepo.findOne.mockResolvedValue(null)
+      for (let i = 0; i < 10; i++) {
+        await expect(service.login('tok', '2.2.2.2')).rejects.toBeInstanceOf(ForbiddenException)
+      }
+      verify.mockClear()
+      const error = await service.login('tok', '2.2.2.2').catch((e: HttpException) => e)
+      expect((error as HttpException).getStatus()).toBe(429)
+      expect(verify).not.toHaveBeenCalled()
+      await expect(service.login('tok', '3.3.3.3')).rejects.toBeInstanceOf(ForbiddenException)
+    })
   })
 })
