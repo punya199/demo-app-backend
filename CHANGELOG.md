@@ -1,3 +1,10 @@
+## [1.60.1](https://github.com/punya199/demo-app-backend/compare/v1.60.0...v1.60.1) (2026-12-02)
+
+
+### Fix
+
+* skip deleted house rents and cap prev-rent options at 10 months ([23e92ab](https://github.com/punya199/demo-app-backend/commit/23e92ab1b58a886712bb09b43841534ef542ee5b))
+
 # [1.60.0](https://github.com/punya199/demo-app-backend/compare/v1.59.0...v1.60.0) (2026-12-02)
 
 
