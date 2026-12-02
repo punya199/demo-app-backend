@@ -13,16 +13,16 @@ describe('HouseRentController', () => {
     deleteHouseRent: jest.fn().mockResolvedValue('deleted'),
   }
   const dataSource = { transaction: jest.fn((cb: (e: unknown) => unknown) => cb(etm)) }
-  const controller = new HouseRentController(service as any, dataSource as any)
+  const controller = new HouseRentController(service as never, dataSource as never)
 
   it('creates inside a transaction', async () => {
-    const body = { name: 'n' } as any
+    const body = { name: 'n' } as never
     expect(await controller.createHouseRent(body)).toBe('created')
     expect(service.createHouseRent).toHaveBeenCalledWith(body, etm)
   })
 
   it('updates inside a transaction', async () => {
-    const body = { name: 'n' } as any
+    const body = { name: 'n' } as never
     expect(await controller.updateHouseRent('h', body)).toBe('updated')
     expect(service.updateHouseRent).toHaveBeenCalledWith('h', body, etm)
   })

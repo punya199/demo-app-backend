@@ -50,7 +50,7 @@ describe('thumbnailKeyOf', () => {
 
 describe('AttachmentService.getAttachmentFilePresignedUrl', () => {
   const make = (attachment: object | null) =>
-    new AttachmentService({ findOne: () => Promise.resolve(attachment) } as any)
+    new AttachmentService({ findOne: () => Promise.resolve(attachment) } as never)
   const image = { filePath: 'uploads/a.png', mimeType: 'image/png' }
   const pdf = { filePath: 'uploads/a.pdf', mimeType: 'application/pdf' }
 

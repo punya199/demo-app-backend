@@ -8,10 +8,10 @@ jest.setTimeout(120_000)
 
 describe('house rent monthly attachments', () => {
   const service = new HouseRentService(
-    { manager: dataSource.manager } as any,
-    dataSource.getRepository(AttachmentEntity) as any,
-    null as any,
-    null as any
+    { manager: dataSource.manager } as never,
+    dataSource.getRepository(AttachmentEntity) as never,
+    null as never,
+    null as never
   )
 
   beforeAll(startTestDatabase)
@@ -52,7 +52,7 @@ describe('house rent monthly attachments', () => {
       ],
       members: [],
       attachmentIds: [general],
-    } as any
+    } as never
 
     const { houseRent } = await dataSource.transaction(etm => service.createHouseRent(params, etm))
 
@@ -88,7 +88,7 @@ describe('house rent monthly attachments', () => {
             rents: [rentRow('2026-01-01', []), rentRow('2026-02-01', [])],
             members: [],
             attachmentIds: [],
-          } as any,
+          } as never,
           etm
         )
       )
@@ -128,7 +128,7 @@ describe('house rent monthly attachments', () => {
             members: [],
             attachmentIds: [],
             prevRentDetailId,
-          } as any,
+          } as never,
           etm
         )
       )
@@ -172,7 +172,7 @@ describe('house rent monthly attachments', () => {
           rents: months,
           members: [],
           attachmentIds: [],
-        } as any,
+        } as never,
         etm
       )
     )

@@ -6,7 +6,7 @@ import { HouseRentService } from './house-rent.service'
 
 describe('HouseRentService.updateHouseRent', () => {
   const houseRentId = 'house-1'
-  const service = new HouseRentService(null as any, null as any, null as any, null as any)
+  const service = new HouseRentService(null as never, null as never, null as never, null as never)
 
   const run = (rents: any[], members: any[]) => {
     const calls: string[] = []
@@ -22,8 +22,8 @@ describe('HouseRentService.updateHouseRent', () => {
         return Promise.resolve()
       }),
     }
-    const params = { name: 'n', rents, members, attachmentIds: [] } as any
-    return service.updateHouseRent(houseRentId, params, etm as any).then(() => ({ etm, calls }))
+    const params = { name: 'n', rents, members, attachmentIds: [] } as never
+    return service.updateHouseRent(houseRentId, params, etm as never).then(() => ({ etm, calls }))
   }
 
   const rent = (id?: string) => ({ id, month: new Date('2026-01-01') })
@@ -51,7 +51,7 @@ describe('HouseRentService.updateHouseRent', () => {
 })
 
 describe('HouseRentService detail attachments', () => {
-  const service = new HouseRentService(null as any, null as any, null as any, null as any)
+  const service = new HouseRentService(null as never, null as never, null as never, null as never)
   const detailType = 'house_rent_detail'
 
   const makeEtm = (taken: any[] = [], removed: any[] = []) => ({
@@ -77,8 +77,8 @@ describe('HouseRentService detail attachments', () => {
   it('links attachments to the saved detail on create, matched by position', async () => {
     const etm = makeEtm()
     await service.createHouseRent(
-      { name: 'n', rents: [rent(['a']), rent(['b'])], members: [], attachmentIds: [] } as any,
-      { ...etm, findOne: jest.fn(), save: etm.save } as any
+      { name: 'n', rents: [rent(['a']), rent(['b'])], members: [], attachmentIds: [] } as never,
+      { ...etm, findOne: jest.fn(), save: etm.save } as never
     )
     expect(etm.update).toHaveBeenCalledWith(
       AttachmentEntity,
@@ -92,8 +92,8 @@ describe('HouseRentService detail attachments', () => {
     await expect(
       service.updateHouseRent(
         'h',
-        { name: 'n', rents: [rent(['a'], 'd1')], members: [], attachmentIds: [] } as any,
-        etm as any
+        { name: 'n', rents: [rent(['a'], 'd1')], members: [], attachmentIds: [] } as never,
+        etm as never
       )
     ).rejects.toThrow('already belongs')
   })
@@ -102,8 +102,8 @@ describe('HouseRentService detail attachments', () => {
     const update = (taken: any[]) =>
       service.updateHouseRent(
         'h',
-        { name: 'n', rents: [rent(['a'], 'd1')], members: [], attachmentIds: [] } as any,
-        makeEtm(taken) as any
+        { name: 'n', rents: [rent(['a'], 'd1')], members: [], attachmentIds: [] } as never,
+        makeEtm(taken) as never
       )
     await expect(
       update([{ id: 'a', attachableId: 'd1', attachableType: 'house_rent' }])
@@ -117,8 +117,8 @@ describe('HouseRentService detail attachments', () => {
     const etm = makeEtm([], [{ id: 'gone' }])
     await service.updateHouseRent(
       'h',
-      { name: 'n', rents: [rent([], 'd1')], members: [], attachmentIds: [] } as any,
-      etm as any
+      { name: 'n', rents: [rent([], 'd1')], members: [], attachmentIds: [] } as never,
+      etm as never
     )
     expect(etm.softDelete).toHaveBeenCalledWith(AttachmentEntity, {
       attachableType: detailType,
