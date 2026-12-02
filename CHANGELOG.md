@@ -1,3 +1,10 @@
+# [1.61.0](https://github.com/punya199/demo-app-backend/compare/v1.60.3...v1.61.0) (2026-12-02)
+
+
+### Update
+
+* cache the attachment file redirect privately for 4 minutes ([5511d9e](https://github.com/punya199/demo-app-backend/commit/5511d9e1fee0de8c900e733e8547a01be2b05e1e))
+
 ## [1.60.3](https://github.com/punya199/demo-app-backend/compare/v1.60.2...v1.60.3) (2026-12-02)
 
 
