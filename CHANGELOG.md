@@ -1,3 +1,10 @@
+## [1.62.1](https://github.com/punya199/demo-app-backend/compare/v1.62.0...v1.62.1) (2026-12-02)
+
+
+### Fix
+
+* run the JWT guard before the rate limit on Google link routes ([3edbd41](https://github.com/punya199/demo-app-backend/commit/3edbd419becf3300e6a165257d6ac9ee04670c38))
+
 # [1.62.0](https://github.com/punya199/demo-app-backend/compare/v1.61.0...v1.62.0) (2026-12-02)
 
 
