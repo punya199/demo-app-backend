@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm'
 import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { PermissionsEntity } from '../../db/entities/permissions'
 import * as passwordHelper from '../../utils/password-helper'
+import { UserController } from './user.controller'
 import { UserService } from './user.service'
 
 describe('UserService', () => {
@@ -14,6 +15,7 @@ describe('UserService', () => {
     save: jest.Mock
     update: jest.Mock
     softDelete: jest.Mock
+    createQueryBuilder: jest.Mock
   }
 
   beforeEach(async () => {
@@ -23,6 +25,7 @@ describe('UserService', () => {
       save: jest.fn((entity: object) => entity),
       update: jest.fn(),
       softDelete: jest.fn(),
+      createQueryBuilder: jest.fn(),
     }
 
     const module = await Test.createTestingModule({
@@ -136,5 +139,38 @@ describe('UserService', () => {
       )
       expect(result.user).toBeDefined()
     })
+  })
+
+  describe('countUnlinked', () => {
+    it('counts active users, and those without a live google identity', async () => {
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        clone: jest.fn().mockReturnThis(),
+        getCount: jest.fn().mockResolvedValueOnce(12).mockResolvedValueOnce(3),
+      }
+      userRepo.createQueryBuilder.mockReturnValue(qb)
+
+      await expect(service.countUnlinked()).resolves.toEqual({ unlinked: 3, total: 12 })
+      expect(qb.where).toHaveBeenCalledWith('u.status = :status', {
+        status: EnumUserStatus.ACTIVE,
+      })
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        expect.stringMatching(/NOT EXISTS[\s\S]*user_identities[\s\S]*deleted_at IS NULL/)
+      )
+    })
+  })
+})
+
+describe('UserController access', () => {
+  const roleOf = (method: keyof UserController) =>
+    Reflect.getMetadata('role', UserController.prototype[method]) as UserRole | undefined
+
+  it('register requires a super admin (public API closed)', () => {
+    expect(roleOf('registerUser')).toBe(UserRole.SUPER_ADMIN)
+  })
+
+  it('unlinked-count requires an admin', () => {
+    expect(roleOf('getUnlinkedCount')).toBe(UserRole.ADMIN)
   })
 })
