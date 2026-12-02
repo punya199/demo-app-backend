@@ -224,6 +224,13 @@ describe('UserController access', () => {
   const roleOf = (method: keyof UserController) =>
     Reflect.getMetadata('role', UserController.prototype[method]) as UserRole | undefined
 
+  it('options needs a logged-in user (it lists usernames, which are emails for Google users)', () => {
+    const guards = Reflect.getMetadata('__guards__', UserController.prototype.getUserOptions) as
+      | unknown[]
+      | undefined
+    expect(guards?.length ?? 0).toBeGreaterThan(0)
+  })
+
   it('unlinked-count requires an admin', () => {
     expect(roleOf('getUnlinkedCount')).toBe(UserRole.ADMIN)
   })

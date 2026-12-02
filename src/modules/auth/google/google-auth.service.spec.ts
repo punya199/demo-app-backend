@@ -12,6 +12,7 @@ import { EnumUserStatus, UserEntity, UserRole } from '../../../db/entities/user.
 import { InMemoryKvStore } from '../../kv-store/in-memory-kv-store'
 import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
+import * as passwordHelper from '../../../utils/password-helper'
 import appConfig from '../../../config/app-config'
 import { GoogleAuthService } from './google-auth.service'
 import { verifyGoogleIdToken } from './google-verifier'
@@ -230,6 +231,36 @@ describe('GoogleAuthService link / unlink / status', () => {
           expect(authService.issueTokens).not.toHaveBeenCalled()
         }
       )
+
+      it('a soft-deleted identity for this Google account → 409 (block evasion), nothing saved', async () => {
+        em.findOne.mockImplementation((entity: unknown) =>
+          Promise.resolve(entity === UserIdentityEntity ? { id: 'old-identity' } : null)
+        )
+        await expect(service.login('tok', '5.5.5.5')).rejects.toBeInstanceOf(ConflictException)
+        expect(em.findOne).toHaveBeenCalledWith(
+          UserIdentityEntity,
+          expect.objectContaining({ withDeleted: true })
+        )
+        expect(em.save).not.toHaveBeenCalled()
+      })
+
+      it('a 409 from a just-committed twin request falls back to its identity', async () => {
+        em.findOne.mockResolvedValue({ id: 'twin-user' })
+        identityRepo.findOne
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(identityOf(activeUser))
+        await expect(service.login('tok', '5.5.5.5')).resolves.toEqual({
+          accessToken: 'a',
+          refreshToken: 'r',
+        })
+      })
+
+      it('does not hash a password when the email is already taken', async () => {
+        em.findOne.mockResolvedValue({ id: 'old' })
+        const hash = jest.spyOn(passwordHelper, 'hashPassword')
+        await expect(service.login('tok', '5.5.5.5')).rejects.toBeInstanceOf(ConflictException)
+        expect(hash).not.toHaveBeenCalled()
+      })
 
       it('23505 race falls back to the winner identity and issues tokens', async () => {
         em.save.mockRejectedValueOnce({ code: '23505' })

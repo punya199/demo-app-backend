@@ -20,6 +20,7 @@ import { verifyGoogleIdToken } from './google-verifier'
 
 const UNIQUE_VIOLATION = '23505'
 const LOGIN_ATTEMPTS_PER_MINUTE = 10
+const CANNOT_SIGN_UP = 'บัญชีนี้ไม่สามารถสมัครด้วย Google ได้ กรุณาติดต่อผู้ดูแลระบบ'
 
 @Injectable()
 export class GoogleAuthService {
@@ -62,19 +63,23 @@ export class GoogleAuthService {
   // row with it (inactive, blocked, soft-deleted too) is a 409: otherwise a stranger could take a
   // privileged username or shake off a block by signing up again.
   private async autoCreate(subject: string, email: string) {
-    // Never revealed: the account can only sign in through Google (or an admin-set password).
-    const password = await hashPassword(randomBytes(32).toString('hex'))
     try {
       return await this.db.transaction(async em => {
         const taken = await em.findOne(UserEntity, {
           where: { username: email },
           withDeleted: true,
         })
-        if (taken) {
-          throw new ConflictException(
-            'บัญชีนี้ไม่สามารถสมัครด้วย Google ได้ กรุณาติดต่อผู้ดูแลระบบ'
-          )
+        // A soft-deleted identity means this Google account was unlinked once (e.g. by a user who
+        // was blocked afterwards): signing up again must not shake that off.
+        const unlinked = await em.findOne(UserIdentityEntity, {
+          where: { provider: EnumIdentityProvider.GOOGLE, subject },
+          withDeleted: true,
+        })
+        if (taken || unlinked) {
+          throw new ConflictException(CANNOT_SIGN_UP)
         }
+        // Never revealed: the account can only sign in through Google.
+        const password = await hashPassword(randomBytes(32).toString('hex'))
         const user = await em.save(
           UserEntity,
           em.create(UserEntity, {
@@ -96,13 +101,15 @@ export class GoogleAuthService {
         return Object.assign(identity, { user })
       })
     } catch (error) {
-      if ((error as { code?: string }).code !== UNIQUE_VIOLATION) {
+      const isRace =
+        error instanceof ConflictException || (error as { code?: string }).code === UNIQUE_VIOLATION
+      if (!isRace) {
         throw error
       }
-      // A concurrent first sign-in won the race: use its identity if it is ours.
+      // A concurrent first sign-in of the same account may have just won: use its identity.
       const winner = await this.findBySubject(subject)
       if (!winner?.user) {
-        throw new ConflictException('บัญชีนี้ไม่สามารถสมัครด้วย Google ได้ กรุณาติดต่อผู้ดูแลระบบ')
+        throw new ConflictException(CANNOT_SIGN_UP)
       }
       return winner
     }

@@ -25,6 +25,8 @@ export class UserController {
     return this.userService.getMe(user['user-id'])
   }
 
+  // Usernames are emails for Google-created users, so this is not public.
+  @AuthUser()
   @Get('options')
   getUserOptions(@Query() params: GetUserOptionsParamsDto) {
     return this.userService.getUserOptions(params)

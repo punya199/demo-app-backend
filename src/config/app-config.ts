@@ -51,10 +51,10 @@ export const appConfig = {
 
   // Google-only cutover switches (see docs/superpowers/plans/2026-12-02-google-only-phase2.md).
   // false = POST /auth/login answers 403; only POST /auth/login/admin (SUPER_ADMIN) still works.
-  AUTH_PASSWORD_ENABLED: process.env.AUTH_PASSWORD_ENABLED !== 'false',
+  AUTH_PASSWORD_ENABLED: process.env.AUTH_PASSWORD_ENABLED?.toLowerCase() !== 'false',
   // true = the first Google sign-in of an unknown account creates a USER. Open signup: any
   // verified Google account can get in, so keep it off until you accept that.
-  GOOGLE_AUTO_CREATE_USERS: process.env.GOOGLE_AUTO_CREATE_USERS === 'true',
+  GOOGLE_AUTO_CREATE_USERS: process.env.GOOGLE_AUTO_CREATE_USERS?.toLowerCase() === 'true',
 
   // Number of reverse proxies in front of the app (0 = none). Needed so req.ip is the real client.
   TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? 0),

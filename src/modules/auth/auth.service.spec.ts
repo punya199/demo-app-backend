@@ -593,6 +593,19 @@ describe('AuthService', () => {
       expect(authenticationService.signToken).not.toHaveBeenCalled()
     })
 
+    it('admin route never checks the password or counts failures for a non-super-admin', async () => {
+      appConfig.AUTH_PASSWORD_ENABLED = false
+      userRepo.findOne.mockImplementation(() => Promise.resolve({ ...baseUser }))
+      const compare = jest.spyOn(passwordHelper, 'comparePassword').mockResolvedValue(false)
+      for (let i = 0; i < 6; i++) {
+        await expect(
+          service.login({ ...dto, password: 'wrong' }, undefined, { superAdminOnly: true })
+        ).rejects.toBeInstanceOf(ForbiddenException)
+      }
+      expect(compare).not.toHaveBeenCalled()
+      expect(userRepo.save).not.toHaveBeenCalled()
+    })
+
     it('normal login unaffected when enabled', async () => {
       appConfig.AUTH_PASSWORD_ENABLED = true
       userRepo.findOne.mockResolvedValue({ ...baseUser })

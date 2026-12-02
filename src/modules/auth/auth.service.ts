@@ -61,6 +61,12 @@ export class AuthService {
       throw new Error('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง')
     }
 
+    // Break-glass route: refuse other roles before the password is looked at, so this route can
+    // never be used to guess passwords of, or lock out (5 wrong guesses block), ordinary users.
+    if (opts?.superAdminOnly && user.role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('เฉพาะผู้ดูแลระบบสูงสุดเท่านั้น')
+    }
+
     if (user.status === EnumUserStatus.INACTIVE) {
       throw new BadRequestException('บัญชีนี้ถูกปิดการใช้งาน')
     }
@@ -71,11 +77,6 @@ export class AuthService {
 
     if (!(await comparePassword(dto.password, user.password))) {
       await this.rejectWrongPassword(user, 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง')
-    }
-
-    // Break-glass route: checked after the password so a wrong guess never reveals a role.
-    if (opts?.superAdminOnly && user.role !== UserRole.SUPER_ADMIN) {
-      throw new ForbiddenException('เฉพาะผู้ดูแลระบบสูงสุดเท่านั้น')
     }
 
     if (user.twoFactorEnabled) {
