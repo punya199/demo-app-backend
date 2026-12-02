@@ -29,7 +29,11 @@ export class AuthController {
   // Public: the login screen reads this before deciding whether to show the password form.
   @Get('config')
   async config() {
-    return { passwordLoginEnabled: (await this.appConfigService.get()).AUTH_PASSWORD_ENABLED }
+    const config = await this.appConfigService.get()
+    return {
+      passwordLoginEnabled: config.AUTH_PASSWORD_ENABLED,
+      googleLoginEnabled: config.AUTH_GOOGLE_ENABLED,
+    }
   }
 
   @Post('login')

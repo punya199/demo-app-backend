@@ -18,7 +18,11 @@ import { GoogleAuthService } from './google-auth.service'
 import { verifyGoogleIdToken } from './google-verifier'
 
 jest.mock('./google-verifier')
-const appCfg = { AUTH_PASSWORD_ENABLED: true, GOOGLE_AUTO_CREATE_USERS: false }
+const appCfg = {
+  AUTH_PASSWORD_ENABLED: true,
+  AUTH_GOOGLE_ENABLED: true,
+  GOOGLE_AUTO_CREATE_USERS: false,
+}
 
 const verify = verifyGoogleIdToken as jest.MockedFunction<typeof verifyGoogleIdToken>
 
@@ -99,6 +103,33 @@ describe('GoogleAuthService link / unlink / status', () => {
   it('link lets other database errors through', async () => {
     identityRepo.save.mockRejectedValue(new Error('connection lost'))
     await expect(service.link('user-1', dto)).rejects.toThrow('connection lost')
+  })
+
+  describe('when Google sign-in is switched off', () => {
+    beforeEach(() => {
+      appCfg.AUTH_GOOGLE_ENABLED = false
+    })
+    afterEach(() => {
+      appCfg.AUTH_GOOGLE_ENABLED = true
+    })
+
+    it('login answers 403 before throttling or verifying the token', async () => {
+      await expect(service.login('tok', '1.1.1.1')).rejects.toBeInstanceOf(ForbiddenException)
+      expect(verify).not.toHaveBeenCalled()
+    })
+
+    it('link answers 403 before any password check', async () => {
+      await expect(service.link('user-1', dto)).rejects.toBeInstanceOf(ForbiddenException)
+      expect(authService.verifyUserPassword).not.toHaveBeenCalled()
+      expect(identityRepo.save).not.toHaveBeenCalled()
+    })
+
+    it('unlink and status still work', async () => {
+      identityRepo.findOne.mockResolvedValue({ id: 'i-1', email: 'a@corp.example' })
+      await expect(service.status('user-1')).resolves.toMatchObject({ linked: true })
+      await expect(service.unlink('user-1', 'pw')).resolves.toBeUndefined()
+      expect(identityRepo.softRemove).toHaveBeenCalled()
+    })
   })
 
   it('unlink soft-removes the identity after the password check', async () => {

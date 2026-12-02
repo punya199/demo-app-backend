@@ -5,7 +5,7 @@ import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
 
 describe('AuthController config', () => {
-  const appCfg = { AUTH_PASSWORD_ENABLED: true }
+  const appCfg = { AUTH_PASSWORD_ENABLED: true, AUTH_GOOGLE_ENABLED: true }
   const controller = new AuthController(
     {} as AuthService,
     {} as DataSource,
@@ -13,10 +13,18 @@ describe('AuthController config', () => {
     { get: () => Promise.resolve(appCfg) } as unknown as AppConfigService
   )
 
-  it('config reports passwordLoginEnabled from app config', async () => {
+  it('config reports both login switches from app config', async () => {
     appCfg.AUTH_PASSWORD_ENABLED = true
-    await expect(controller.config()).resolves.toEqual({ passwordLoginEnabled: true })
+    appCfg.AUTH_GOOGLE_ENABLED = true
+    await expect(controller.config()).resolves.toEqual({
+      passwordLoginEnabled: true,
+      googleLoginEnabled: true,
+    })
     appCfg.AUTH_PASSWORD_ENABLED = false
-    await expect(controller.config()).resolves.toEqual({ passwordLoginEnabled: false })
+    appCfg.AUTH_GOOGLE_ENABLED = false
+    await expect(controller.config()).resolves.toEqual({
+      passwordLoginEnabled: false,
+      googleLoginEnabled: false,
+    })
   })
 })

@@ -36,6 +36,7 @@ export class GoogleAuthService {
   // Public route, so the throttle is per ip (kv_store keeps it correct across replicas) and runs
   // before any call to Google.
   async login(idToken: string, ip: string) {
+    await this.assertGoogleEnabled()
     const attempts = await this.kv.incrementWithTtl(`google_login_attempt:${ip}`, 60_000)
     if (attempts > LOGIN_ATTEMPTS_PER_MINUTE) {
       throw new HttpException('Too many requests', HttpStatus.TOO_MANY_REQUESTS)
@@ -58,6 +59,13 @@ export class GoogleAuthService {
       throw new BadRequestException('บัญชีนี้ถูกระงับการใช้งาน')
     }
     return this.authService.issueTokens(identity.user)
+  }
+
+  // Unlink and status stay available when Google is off, so users can still manage a link.
+  private async assertGoogleEnabled() {
+    if (!(await this.appConfigService.get()).AUTH_GOOGLE_ENABLED) {
+      throw new ForbiddenException('ปิดการเข้าสู่ระบบด้วย Google แล้ว')
+    }
   }
 
   // Creates a USER for a first Google sign-in. The username is the Google email, so any existing
@@ -125,6 +133,7 @@ export class GoogleAuthService {
 
   // Password first: a stolen access token alone must not be able to attach someone's Google account.
   async link(userId: string, dto: GoogleLinkDto) {
+    await this.assertGoogleEnabled()
     await this.authService.verifyUserPassword(userId, dto.password)
     const { subject, email } = await verifyGoogleIdToken(dto.idToken)
     try {
