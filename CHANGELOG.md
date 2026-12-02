@@ -1,3 +1,20 @@
+# [1.65.0](https://github.com/punya199/demo-app-backend/compare/v1.64.1...v1.65.0) (2026-12-02)
+
+
+### Fix
+
+* harden Google auto-create and break-glass login after review ([0702e2b](https://github.com/punya199/demo-app-backend/commit/0702e2bc27c9dccccec64001b28a5c9f83158f3e))
+
+### New
+
+* auto-create a user on first Google sign-in ([13e9bc6](https://github.com/punya199/demo-app-backend/commit/13e9bc6bca7e2b2baa475d25a54dcdd2181c529a))
+* disable password login by env with super admin break-glass ([7aebe75](https://github.com/punya199/demo-app-backend/commit/7aebe758ebdc901e7a1ca145598768bc0ad551ab))
+* public auth config endpoint and cutover env switches ([08f1cc8](https://github.com/punya199/demo-app-backend/commit/08f1cc80957a4e74d029bb68c290a548673c1a32))
+
+### Update
+
+* remove the user register endpoint ([a492c39](https://github.com/punya199/demo-app-backend/commit/a492c39d0161bd1a74b958626eb789c9a0dff0c3))
+
 ## [1.64.1](https://github.com/punya199/demo-app-backend/compare/v1.64.0...v1.64.1) (2026-12-02)
 
 
