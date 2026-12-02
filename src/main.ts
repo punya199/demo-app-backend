@@ -10,7 +10,9 @@ async function bootstrap() {
   configureApp(app)
 
   await app.listen(appConfig.PORT)
-  console.log(`Server is running on port ${appConfig.PORT} ${appConfig.APP_VERSION || '-'}`)
+  console.log(
+    `🚀 Server is running on port ${appConfig.PORT} (version: ${appConfig.APP_VERSION || '-'})`
+  )
 }
 
 void bootstrap()
