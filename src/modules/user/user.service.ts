@@ -32,6 +32,7 @@ export class UserService {
       .createQueryBuilder('u')
       .select('u.id')
       .addSelect('u.username')
+      .addSelect('u.nickname')
       .addSelect('u.role')
       .where('u.id = :userId', { userId })
       .getOne()
@@ -62,6 +63,7 @@ export class UserService {
       select: {
         id: true,
         username: true,
+        nickname: true,
       },
       where: {
         username: search ? ILike(`%${search}%`) : undefined,
@@ -70,7 +72,7 @@ export class UserService {
 
     return {
       options: users.map(user => ({
-        label: user.username,
+        label: user.nickname?.trim() || user.username,
         value: user.id,
       })),
     }
@@ -114,6 +116,11 @@ export class UserService {
     return { unlinked, total }
   }
 
+  async updateNickname(userId: string, nickname: string) {
+    await this.userRepo.update({ id: userId }, { nickname })
+    return { nickname }
+  }
+
   async registerUser(dto: RegisterUserDto) {
     const checkUser = await this.userRepo.findOne({
       where: { username: dto.username },
@@ -128,6 +135,7 @@ export class UserService {
     }
     const user = this.userRepo.create({
       ...dto,
+      nickname: dto.username,
       password: await hashPassword(dto.password),
       role: UserRole.USER,
     })

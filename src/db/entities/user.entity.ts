@@ -35,6 +35,11 @@ export class UserEntity extends BaseModelEntity {
   @Column({ name: 'username', type: 'varchar', nullable: false })
   username: string
 
+  // Display name the user chooses. Nullable so rows created without one still work; show
+  // `nickname ?? username`. Login, permissions and username gates never use it.
+  @Column({ name: 'nickname', type: 'varchar', length: 255, nullable: true })
+  nickname: string | null
+
   @Exclude()
   @Column({ name: 'password', type: 'varchar', select: false, nullable: false })
   password: string

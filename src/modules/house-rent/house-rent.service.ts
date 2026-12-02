@@ -234,6 +234,7 @@ export class HouseRentService {
       .createQueryBuilder('user')
       .select('user.id')
       .addSelect('user.username')
+      .addSelect('user.nickname')
       .innerJoin('user.houseRentMembers', 'houseRentMembers')
       .getMany()
 
@@ -245,6 +246,7 @@ export class HouseRentService {
       .createQueryBuilder('user')
       .select('user.id')
       .addSelect('user.username')
+      .addSelect('user.nickname')
       .innerJoin('user.houseRentMembers', 'houseRentMembers')
       .where('user.id = :userId', { userId })
       .getOne()
@@ -357,6 +359,7 @@ export class HouseRentService {
 
           acc[member.user.username] = {
             username: member.user.username,
+            nickname: member.user.nickname?.trim() || member.user.username,
             airConditionPrice,
             waterPrice,
             electricityRate,

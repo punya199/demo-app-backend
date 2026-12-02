@@ -258,6 +258,24 @@ describe('HouseRentService.getHouseRentOverview', () => {
     })
   })
 
+  it('exposes each member nickname, falling back to the username', async () => {
+    const houseRent = {
+      ...base,
+      members: [
+        { ...member('a', 60), user: { username: 'a', nickname: 'Ann' } },
+        { ...member('b', 20), user: { username: 'b', nickname: null } },
+      ],
+      rents: [{ month: '2026-01-01', waterPrice: 100, electricity }],
+    }
+    const houseRentRepo = repo({ createQueryBuilder: jest.fn(() => qb([houseRent]) as unknown) })
+    const { data } = (await makeService(houseRentRepo).getHouseRentOverview()) as unknown as {
+      data: { members: Record<string, { username: string; nickname: string }> }[]
+    }
+
+    expect(data[0].members.a).toMatchObject({ username: 'a', nickname: 'Ann' })
+    expect(data[0].members.b).toMatchObject({ username: 'b', nickname: 'b' })
+  })
+
   it('skips house rents without rents or members', async () => {
     const houseRentRepo = repo({
       createQueryBuilder: jest.fn(() => qb([{ ...base }, { ...base, rents: [], members: [] }])),

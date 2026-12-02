@@ -20,6 +20,7 @@ describe('UserService', () => {
     find: jest.Mock
   }
   let identityRepo: { find: jest.Mock }
+  let permissionsRepo: { createQueryBuilder: jest.Mock }
 
   beforeEach(async () => {
     userRepo = {
@@ -32,12 +33,13 @@ describe('UserService', () => {
       find: jest.fn(),
     }
     identityRepo = { find: jest.fn() }
+    permissionsRepo = { createQueryBuilder: jest.fn() }
 
     const module = await Test.createTestingModule({
       providers: [
         UserService,
         { provide: getRepositoryToken(UserEntity), useValue: userRepo },
-        { provide: getRepositoryToken(PermissionsEntity), useValue: {} },
+        { provide: getRepositoryToken(PermissionsEntity), useValue: permissionsRepo },
         { provide: getRepositoryToken(UserIdentityEntity), useValue: identityRepo },
       ],
     }).compile()
@@ -144,6 +146,52 @@ describe('UserService', () => {
         { role: UserRole.ADMIN, status: EnumUserStatus.ACTIVE }
       )
       expect(result.user).toBeDefined()
+    })
+  })
+
+  describe('nickname', () => {
+    it('updateNickname saves the nickname for that user and returns it', async () => {
+      userRepo.update.mockResolvedValue({ affected: 1 })
+      await expect(service.updateNickname('u-1', 'Mint')).resolves.toEqual({ nickname: 'Mint' })
+      expect(userRepo.update).toHaveBeenCalledWith({ id: 'u-1' }, { nickname: 'Mint' })
+    })
+
+    it('registerUser starts the nickname as the username', async () => {
+      userRepo.findOne.mockResolvedValue(null)
+      jest.spyOn(passwordHelper, 'hashPassword').mockResolvedValue('hashed-value')
+      await service.registerUser({ username: 'newbie', password: 'plain-text' })
+      expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ nickname: 'newbie' }))
+    })
+
+    it('getUserOptions labels each option with the nickname, falling back to the username', async () => {
+      userRepo.find.mockResolvedValue([
+        { id: 'u-1', username: 'alice', nickname: 'Al' },
+        { id: 'u-2', username: 'bob', nickname: null },
+      ])
+      const { options } = await service.getUserOptions({})
+      expect(options).toEqual([
+        { label: 'Al', value: 'u-1' },
+        { label: 'bob', value: 'u-2' },
+      ])
+    })
+
+    it('getMe returns the nickname next to the username', async () => {
+      const qb = {
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getOne: jest
+          .fn()
+          .mockResolvedValue({ id: 'u-1', username: 'alice', nickname: 'Al', role: UserRole.USER }),
+        getMany: jest.fn().mockResolvedValue([]),
+      }
+      userRepo.createQueryBuilder.mockReturnValue(qb)
+      permissionsRepo.createQueryBuilder.mockReturnValue(qb)
+
+      const { user } = await service.getMe('u-1')
+
+      expect(qb.addSelect).toHaveBeenCalledWith('u.nickname')
+      expect(user).toMatchObject({ username: 'alice', nickname: 'Al' })
     })
   })
 
