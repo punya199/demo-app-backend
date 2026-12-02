@@ -82,10 +82,12 @@ export class HouseRentService {
   async updateHouseRent(houseRentId: string, params: EditHouseRentBodyDto, etm: EntityManager) {
     const houseRent = await etm.update(HouseRentEntity, houseRentId, {
       name: params.name,
+      prevRentDetailId: params.prevRentDetailId ?? null,
     })
     if (params.rents?.length) {
       await this.softDeleteDetailAttachments(etm, houseRentId, params.rents)
       await this.softDeleteMissing(etm, HouseRentDetailEntity, houseRentId, params.rents)
+      await this.assertPrevRentDetail(etm, houseRentId, params.prevRentDetailId)
       const details = await etm.save(
         HouseRentDetailEntity,
         params.rents.map(rent => ({
@@ -156,6 +158,34 @@ export class HouseRentService {
         })),
         attachments: attachments.filter(a => a.attachableType === 'house_rent'),
       },
+    }
+  }
+
+  // Months of the OTHER house rents that prevRentDetailId may point at, newest first, with their
+  // files. ponytail: loads every other month's files in one query; paginate/lazy-load if it grows.
+  async getPrevRentOptions(houseRentId: string) {
+    const details = await this.houseRentRepository.manager.find(HouseRentDetailEntity, {
+      select: { id: true, month: true, houseRent: { name: true } },
+      relations: { houseRent: true },
+      where: { houseRentId: Not(houseRentId) },
+      order: { month: 'DESC' },
+    })
+    const attachments = details.length
+      ? await this.attachmentRepository.find({
+          where: { attachableType: 'house_rent_detail', attachableId: In(details.map(d => d.id)) },
+          order: { createdAt: 'ASC' },
+        })
+      : []
+    const byDetail = groupBy(attachments, 'attachableId')
+    return {
+      options: details.map(({ id, month, houseRent }) => {
+        const [year, mm] = String(month).split('-') // 'date' column comes back as YYYY-MM-DD
+        return {
+          value: id,
+          label: `${houseRent.name} ${mm}/${year}`,
+          attachments: byDetail[id] ?? [],
+        }
+      }),
     }
   }
 
@@ -354,6 +384,20 @@ export class HouseRentService {
       return acc
     }, [])
     return { data }
+  }
+
+  // The referenced month must be a live month of another house rent.
+  private async assertPrevRentDetail(
+    etm: EntityManager,
+    houseRentId: string,
+    prevRentDetailId?: string | null
+  ) {
+    if (!prevRentDetailId) return
+    const found = await etm.findOne(HouseRentDetailEntity, {
+      select: { id: true },
+      where: { id: prevRentDetailId, houseRentId: Not(houseRentId) },
+    })
+    if (!found) throw new BadRequestException('Invalid previous rent month')
   }
 
   // Soft-delete existing rows of this house rent whose id isn't in the submitted list.

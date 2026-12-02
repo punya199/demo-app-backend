@@ -27,6 +27,7 @@ export interface IHouseRent {
   paymentFee: number
   internet: IInternet
   airCondition: IAirCondition
+  prevRentDetailId?: string | null
 }
 
 @Entity({
@@ -53,6 +54,10 @@ export class HouseRentEntity extends BaseModelEntity implements IHouseRent {
 
   @Column({ name: 'air_condition', type: 'jsonb', default: {} })
   airCondition: IAirCondition
+
+  // Earlier month of this house rent whose files the form shows (read-only reference).
+  @Column({ name: 'prev_rent_detail_id', type: 'uuid', nullable: true })
+  prevRentDetailId?: string | null
 
   @OneToMany(() => HouseRentDetailEntity, rent => rent.houseRent)
   rents: HouseRentDetailEntity[]
