@@ -50,10 +50,10 @@ describe('shared limiter', () => {
     const guardsOf = (target: object): unknown[] =>
       (Reflect.getMetadata('__guards__', target) as unknown[] | undefined) ?? []
     const a = guardsOf(
-      Object.getOwnPropertyDescriptor(TdBattleController.prototype, 'start')!.value
+      Object.getOwnPropertyDescriptor(TdBattleController.prototype, 'start')!.value as object
     )
     const b = guardsOf(
-      Object.getOwnPropertyDescriptor(TdProfileController.prototype, 'getProfile')!.value
+      Object.getOwnPropertyDescriptor(TdProfileController.prototype, 'getProfile')!.value as object
     )
     expect(a).toContain(tdRateLimitGuard)
     expect(b).toContain(tdRateLimitGuard)

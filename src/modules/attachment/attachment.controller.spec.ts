@@ -14,7 +14,7 @@ describe('AttachmentController.getAttachmentFile caching', () => {
   it('caches the redirect privately for 4 minutes (under the 5 minute signature)', async () => {
     const res = fakeRes()
     const service = { getAttachmentFilePresignedUrl: jest.fn().mockResolvedValue('https://signed') }
-    await new AttachmentController(service as any).getAttachmentFile('1', {}, res as any)
+    await new AttachmentController(service as never).getAttachmentFile('1', {}, res as never)
     expect(res.headers['Cache-Control']).toBe('private, max-age=240')
     expect(res.redirect).toHaveBeenCalledWith(307, 'https://signed')
   })
@@ -25,7 +25,7 @@ describe('AttachmentController.getAttachmentFile caching', () => {
       getAttachmentFilePresignedUrl: jest.fn().mockRejectedValue(new NotFoundException()),
     }
     await expect(
-      new AttachmentController(service as any).getAttachmentFile('1', {}, res as any)
+      new AttachmentController(service as never).getAttachmentFile('1', {}, res as never)
     ).rejects.toBeInstanceOf(NotFoundException)
     expect(res.headers['Cache-Control']).toBe('no-store')
     expect(res.redirect).not.toHaveBeenCalled()

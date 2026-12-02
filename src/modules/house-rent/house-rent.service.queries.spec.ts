@@ -31,10 +31,10 @@ const makeService = (
   memberRepo = repo()
 ) =>
   new HouseRentService(
-    houseRentRepo as any,
-    attachmentRepo as any,
-    userRepo as any,
-    memberRepo as any
+    houseRentRepo as never,
+    attachmentRepo as never,
+    userRepo as never,
+    memberRepo as never
   )
 
 const electricity = { totalPrice: 1000, unit: 100 }
@@ -53,7 +53,7 @@ describe('HouseRentService.createHouseRent', () => {
 
   it('rejects a duplicate name', async () => {
     await expect(
-      service.createHouseRent({ name: 'dup' } as any, makeEtm({ id: 'x' }) as any)
+      service.createHouseRent({ name: 'dup' } as never, makeEtm({ id: 'x' }) as never)
     ).rejects.toThrow(BadRequestException)
   })
 
@@ -64,8 +64,8 @@ describe('HouseRentService.createHouseRent', () => {
       rents: [{ month: new Date(), houseRentPrice: 1, waterPrice: 1, electricity }],
       members: [{ userId: 'u', airConditionUnit: 1, electricityUnit: {} }],
       attachmentIds: ['a'],
-    } as any
-    const result = await service.createHouseRent(params, etm as any)
+    } as never
+    const result = await service.createHouseRent(params, etm as never)
     expect(result.houseRent).toMatchObject({ id: 'h' })
     expect(etm.save).toHaveBeenCalledWith(HouseRentMemberEntity, expect.any(Array))
     expect(etm.update).toHaveBeenCalledWith(AttachmentEntity, expect.anything(), {
@@ -76,7 +76,7 @@ describe('HouseRentService.createHouseRent', () => {
 
   it('soft-deletes details and members when none are submitted', async () => {
     const etm = makeEtm()
-    await service.createHouseRent({ name: 'n' } as any, etm as any)
+    await service.createHouseRent({ name: 'n' } as never, etm as never)
     expect(etm.softDelete).toHaveBeenCalledWith(HouseRentDetailEntity, { houseRentId: 'h' })
     expect(etm.softDelete).toHaveBeenCalledWith(HouseRentMemberEntity, { houseRentId: 'h' })
     expect(etm.softDelete).toHaveBeenCalledWith(AttachmentEntity, {
@@ -94,7 +94,7 @@ describe('HouseRentService.updateHouseRent (empty payload)', () => {
       softDelete: jest.fn(),
       save: jest.fn(),
     }
-    await makeService().updateHouseRent('h', { name: 'n' } as any, etm as any)
+    await makeService().updateHouseRent('h', { name: 'n' } as never, etm as never)
     expect(etm.softDelete).toHaveBeenCalledWith(HouseRentDetailEntity, { houseRentId: 'h' })
     expect(etm.softDelete).toHaveBeenCalledWith(HouseRentMemberEntity, { houseRentId: 'h' })
     expect(etm.softDelete).toHaveBeenCalledWith(
