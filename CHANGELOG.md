@@ -1,3 +1,14 @@
+# [1.67.0](https://github.com/punya199/demo-app-backend/compare/v1.66.0...v1.67.0) (2026-12-02)
+
+
+### New
+
+* LINE sign-in and account linking ([48ebdde](https://github.com/punya199/demo-app-backend/commit/48ebdde8de4a2c20c07ba75ad12e72ad539ec794))
+
+### Update
+
+* note the Cloud Run project in CLAUDE.md ([f41923f](https://github.com/punya199/demo-app-backend/commit/f41923f456de7c1220de01e586e53edc6c681fbc))
+
 # [1.66.0](https://github.com/punya199/demo-app-backend/compare/v1.65.1...v1.66.0) (2026-12-02)
 
 
