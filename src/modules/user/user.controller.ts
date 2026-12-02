@@ -20,6 +20,7 @@ import { EditRoleUserDto } from './dto/edit-role-user'
 import { EditUserPermissionsDto } from './dto/edit-user-permissions.dto'
 import { GetUserOptionsParamsDto } from './dto/get-user-options.dto'
 import { RegisterUserDto } from './dto/register-user'
+import { UpdateNicknameDto } from './dto/update-nickname.dto'
 import { UserService } from './user.service'
 
 @Controller('users')
@@ -58,6 +59,12 @@ export class UserController {
   @Post('register')
   registerUser(@Body() dto: RegisterUserDto) {
     return this.userService.registerUser(dto)
+  }
+
+  @AuthUser()
+  @Put('me/nickname')
+  updateNickname(@ReqUser() user: IAppJwtPayload, @Body() dto: UpdateNicknameDto) {
+    return this.userService.updateNickname(user['user-id'], dto.nickname)
   }
 
   @AuthUser()

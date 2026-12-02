@@ -36,6 +36,9 @@ export class GetMeResponseDto {
   username: string
 
   @Expose()
+  nickname: string | null
+
+  @Expose()
   role: UserRole
 
   @Expose()
