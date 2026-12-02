@@ -1,3 +1,10 @@
+# [1.63.0](https://github.com/punya199/demo-app-backend/compare/v1.62.1...v1.63.0) (2026-12-02)
+
+
+### New
+
+* show linked Google account on the users list ([08191a7](https://github.com/punya199/demo-app-backend/commit/08191a700b73504189299148e3c72c7958eb3fca))
+
 ## [1.62.1](https://github.com/punya199/demo-app-backend/compare/v1.62.0...v1.62.1) (2026-12-02)
 
 
