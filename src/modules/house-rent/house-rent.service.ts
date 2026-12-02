@@ -10,6 +10,8 @@ import { UserEntity } from '../../db/entities/user.entity'
 import { CreateHouseRentBodyDto } from './dto/create-house-rent.dto'
 import { EditHouseRentBodyDto } from './dto/edit-house-rent.dto'
 
+const PREV_RENT_OPTIONS_LIMIT = 10
+
 @Injectable()
 export class HouseRentService {
   constructor(
@@ -161,15 +163,17 @@ export class HouseRentService {
     }
   }
 
-  // Months of the OTHER house rents that prevRentDetailId may point at, newest first, with their
-  // files. ponytail: loads every other month's files in one query; paginate/lazy-load if it grows.
+  // The latest PREV_RENT_OPTIONS_LIMIT months of the OTHER house rents that prevRentDetailId may
+  // point at, newest first, with their files. The inner join skips soft-deleted house rents.
   async getPrevRentOptions(houseRentId: string) {
-    const details = await this.houseRentRepository.manager.find(HouseRentDetailEntity, {
-      select: { id: true, month: true, houseRent: { name: true } },
-      relations: { houseRent: true },
-      where: { houseRentId: Not(houseRentId) },
-      order: { month: 'DESC' },
-    })
+    const details = await this.houseRentRepository.manager
+      .createQueryBuilder(HouseRentDetailEntity, 'detail')
+      .innerJoin('detail.houseRent', 'house')
+      .select(['detail.id', 'detail.month', 'house.id', 'house.name'])
+      .where('detail.houseRentId != :houseRentId', { houseRentId })
+      .orderBy('detail.month', 'DESC')
+      .take(PREV_RENT_OPTIONS_LIMIT)
+      .getMany()
     const attachments = details.length
       ? await this.attachmentRepository.find({
           where: { attachableType: 'house_rent_detail', attachableId: In(details.map(d => d.id)) },
@@ -394,10 +398,11 @@ export class HouseRentService {
   ) {
     if (!prevRentDetailId) return
     const found = await etm.findOne(HouseRentDetailEntity, {
-      select: { id: true },
+      select: { id: true, houseRent: { id: true } },
+      relations: { houseRent: true },
       where: { id: prevRentDetailId, houseRentId: Not(houseRentId) },
     })
-    if (!found) throw new BadRequestException('Invalid previous rent month')
+    if (!found?.houseRent) throw new BadRequestException('Invalid previous rent month')
   }
 
   // Soft-delete existing rows of this house rent whose id isn't in the submitted list.

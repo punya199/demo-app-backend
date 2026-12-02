@@ -16,6 +16,9 @@ describe('house rent monthly attachments', () => {
 
   beforeAll(startTestDatabase)
   afterAll(stopTestDatabase)
+  // the options are capped at the newest 10 months, so earlier runs' rows would leak into results
+  // (startTestDatabase only accepts a throwaway local test database)
+  beforeEach(() => sql(`TRUNCATE house_rent_members, house_rent_details, house_rents CASCADE`))
 
   const newFile = async (name: string) => {
     const [row] = await sql<{ id: string }[]>(
@@ -107,6 +110,10 @@ describe('house rent monthly attachments', () => {
     const { houseRent: other } = await mk('prev-b')
     const [jan, feb] = await detailIds(houseRent.id)
     const [otherJan] = await detailIds(other.id)
+    // a soft-deleted house rent keeps its months: they must not break or appear in the options
+    const { houseRent: gone } = await mk('prev-gone')
+    const [goneJan] = await detailIds(gone.id)
+    await sql(`UPDATE house_rents SET deleted_at = now() WHERE id = $1`, [gone.id])
 
     const update = (prevRentDetailId: string | null) =>
       dataSource.transaction(etm =>
@@ -135,6 +142,7 @@ describe('house rent monthly attachments', () => {
     const ids = options.map(o => o.value)
     expect(ids).toContain(otherJan)
     expect(ids).not.toContain(jan) // own months are not offered
+    expect(ids).not.toContain(goneJan) // nor months of a deleted house rent
     expect(options.find(o => o.value === otherJan)?.attachments.map(a => a.id)).toEqual([file])
     expect(options.find(o => o.value === otherJan)?.label).toMatch(/^prev-b-\d+ 01\/2026$/)
 
@@ -142,9 +150,34 @@ describe('house rent monthly attachments', () => {
     expect(await prevOf(houseRent.id)).toBe(otherJan)
 
     await expect(update(jan)).rejects.toThrow('Invalid previous rent month')
+    await expect(update(goneJan)).rejects.toThrow('Invalid previous rent month')
     expect(await prevOf(houseRent.id)).toBe(otherJan)
 
     await update(null)
     expect(await prevOf(houseRent.id)).toBeNull()
+  })
+
+  it('offers at most 10 months, newest first', async () => {
+    const months = Array.from({ length: 12 }, (_, i) =>
+      rentRow(`2030-${String(i + 1).padStart(2, '0')}-01`, [])
+    )
+    await dataSource.transaction(etm =>
+      service.createHouseRent(
+        {
+          name: `prev-many-${Date.now()}`,
+          baseHouseRent: 1,
+          paymentFee: 0,
+          internet: { pricePerMonth: 0 },
+          airCondition: { pricePerUnit: 0, unit: 0 },
+          rents: months,
+          members: [],
+          attachmentIds: [],
+        } as any,
+        etm
+      )
+    )
+    const { options } = await service.getPrevRentOptions('00000000-0000-4000-8000-000000000000')
+    expect(options).toHaveLength(10)
+    expect(options[0].label).toMatch(/12\/2030$/)
   })
 })
