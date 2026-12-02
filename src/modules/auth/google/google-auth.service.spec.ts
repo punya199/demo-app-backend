@@ -13,15 +13,12 @@ import { InMemoryKvStore } from '../../kv-store/in-memory-kv-store'
 import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
 import * as passwordHelper from '../../../utils/password-helper'
-import appConfig from '../../../config/app-config'
+import { AppConfigService } from '../../app-config/app-config.service'
 import { GoogleAuthService } from './google-auth.service'
 import { verifyGoogleIdToken } from './google-verifier'
 
 jest.mock('./google-verifier')
-jest.mock('../../../config/app-config', () => ({
-  __esModule: true,
-  default: { AUTH_PASSWORD_ENABLED: true, GOOGLE_AUTO_CREATE_USERS: false },
-}))
+const appCfg = { AUTH_PASSWORD_ENABLED: true, GOOGLE_AUTO_CREATE_USERS: false }
 
 const verify = verifyGoogleIdToken as jest.MockedFunction<typeof verifyGoogleIdToken>
 
@@ -64,6 +61,7 @@ describe('GoogleAuthService link / unlink / status', () => {
         { provide: getRepositoryToken(UserIdentityEntity), useValue: identityRepo },
         { provide: AuthService, useValue: authService },
         { provide: KvStore, useValue: new InMemoryKvStore() },
+        { provide: AppConfigService, useValue: { get: () => Promise.resolve(appCfg) } },
         {
           provide: DataSource,
           useValue: { transaction: (cb: (m: typeof em) => unknown) => cb(em) },
@@ -112,12 +110,12 @@ describe('GoogleAuthService link / unlink / status', () => {
   })
 
   it('unlink refused when disabled', async () => {
-    appConfig.AUTH_PASSWORD_ENABLED = false
+    appCfg.AUTH_PASSWORD_ENABLED = false
     try {
       await expect(service.unlink('user-1', 'pw')).rejects.toBeInstanceOf(ForbiddenException)
       expect(identityRepo.softRemove).not.toHaveBeenCalled()
     } finally {
-      appConfig.AUTH_PASSWORD_ENABLED = true
+      appCfg.AUTH_PASSWORD_ENABLED = true
     }
   })
 
@@ -177,11 +175,11 @@ describe('GoogleAuthService link / unlink / status', () => {
 
     describe('auto-create', () => {
       beforeEach(() => {
-        appConfig.GOOGLE_AUTO_CREATE_USERS = true
+        appCfg.GOOGLE_AUTO_CREATE_USERS = true
         identityRepo.findOne.mockResolvedValue(null)
       })
       afterEach(() => {
-        appConfig.GOOGLE_AUTO_CREATE_USERS = false
+        appCfg.GOOGLE_AUTO_CREATE_USERS = false
       })
 
       it('creates user + identity and issues tokens for an unknown subject when enabled', async () => {
@@ -285,7 +283,7 @@ describe('GoogleAuthService link / unlink / status', () => {
       })
 
       it('unknown subject → 403 when disabled, nothing created', async () => {
-        appConfig.GOOGLE_AUTO_CREATE_USERS = false
+        appCfg.GOOGLE_AUTO_CREATE_USERS = false
         await expect(service.login('tok', '5.5.5.5')).rejects.toBeInstanceOf(ForbiddenException)
         expect(em.save).not.toHaveBeenCalled()
       })

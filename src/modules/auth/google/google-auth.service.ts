@@ -9,10 +9,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm'
 import { randomBytes } from 'crypto'
 import { DataSource, Repository } from 'typeorm'
-import appConfig from '../../../config/app-config'
 import { EnumIdentityProvider, UserIdentityEntity } from '../../../db/entities/user-identity.entity'
 import { EnumUserStatus, UserEntity, UserRole } from '../../../db/entities/user.entity'
 import { hashPassword } from '../../../utils/password-helper'
+import { AppConfigService } from '../../app-config/app-config.service'
 import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
 import { GoogleLinkDto } from './dto/google-link.dto'
@@ -29,7 +29,8 @@ export class GoogleAuthService {
     private readonly identityRepo: Repository<UserIdentityEntity>,
     private readonly authService: AuthService,
     private readonly kv: KvStore,
-    private readonly db: DataSource
+    private readonly db: DataSource,
+    private readonly appConfigService: AppConfigService
   ) {}
 
   // Public route, so the throttle is per ip (kv_store keeps it correct across replicas) and runs
@@ -43,7 +44,7 @@ export class GoogleAuthService {
     let identity = await this.findBySubject(subject)
     // A soft-deleted user comes back as a null relation.
     if (!identity?.user) {
-      if (!appConfig.GOOGLE_AUTO_CREATE_USERS) {
+      if (!(await this.appConfigService.get()).GOOGLE_AUTO_CREATE_USERS) {
         throw new ForbiddenException(
           'ยังไม่ได้ผูกบัญชี Google กรุณาเข้าสู่ระบบด้วยรหัสผ่านแล้วผูกบัญชี'
         )
@@ -141,7 +142,7 @@ export class GoogleAuthService {
 
   async unlink(userId: string, password: string): Promise<void> {
     // Without a password login there is nothing to fall back on after unlinking.
-    if (!appConfig.AUTH_PASSWORD_ENABLED) {
+    if (!(await this.appConfigService.get()).AUTH_PASSWORD_ENABLED) {
       throw new ForbiddenException(
         'ปิดการเข้าสู่ระบบด้วยรหัสผ่านแล้ว ไม่สามารถยกเลิกการผูกบัญชีได้'
       )

@@ -4,7 +4,7 @@ import { DataSource } from 'typeorm'
 import { AppBadRequestException } from '../../utils/exception'
 import { EnumCookieKeys } from '../authentication/authentication.constant'
 import { AuthenticationService } from '../authentication/authentication.service'
-import appConfig from '../../config/app-config'
+import { AppConfigService } from '../app-config/app-config.service'
 import { LoginDto } from '../user/dto/login.dto'
 import {
   AuthUser,
@@ -22,13 +22,14 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly db: DataSource,
-    private readonly authenticationService: AuthenticationService
+    private readonly authenticationService: AuthenticationService,
+    private readonly appConfigService: AppConfigService
   ) {}
 
   // Public: the login screen reads this before deciding whether to show the password form.
   @Get('config')
-  config() {
-    return { passwordLoginEnabled: appConfig.AUTH_PASSWORD_ENABLED }
+  async config() {
+    return { passwordLoginEnabled: (await this.appConfigService.get()).AUTH_PASSWORD_ENABLED }
   }
 
   @Post('login')
