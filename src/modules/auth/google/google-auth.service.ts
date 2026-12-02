@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
+import appConfig from '../../../config/app-config'
 import { EnumIdentityProvider, UserIdentityEntity } from '../../../db/entities/user-identity.entity'
 import { EnumUserStatus } from '../../../db/entities/user.entity'
 import { KvStore } from '../../kv-store/kv-store'
@@ -72,6 +73,12 @@ export class GoogleAuthService {
   }
 
   async unlink(userId: string, password: string): Promise<void> {
+    // Without a password login there is nothing to fall back on after unlinking.
+    if (!appConfig.AUTH_PASSWORD_ENABLED) {
+      throw new ForbiddenException(
+        'ปิดการเข้าสู่ระบบด้วยรหัสผ่านแล้ว ไม่สามารถยกเลิกการผูกบัญชีได้'
+      )
+    }
     await this.authService.verifyUserPassword(userId, password)
     const identity = await this.findGoogleIdentity(userId)
     if (identity) {

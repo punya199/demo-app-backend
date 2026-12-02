@@ -11,11 +11,15 @@ import { EnumUserStatus, UserRole } from '../../../db/entities/user.entity'
 import { InMemoryKvStore } from '../../kv-store/in-memory-kv-store'
 import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
+import appConfig from '../../../config/app-config'
 import { GoogleAuthService } from './google-auth.service'
 import { verifyGoogleIdToken } from './google-verifier'
 
 jest.mock('./google-verifier')
-jest.mock('../../../config/app-config', () => ({ __esModule: true, default: {} }))
+jest.mock('../../../config/app-config', () => ({
+  __esModule: true,
+  default: { AUTH_PASSWORD_ENABLED: true, GOOGLE_AUTO_CREATE_USERS: false },
+}))
 
 const verify = verifyGoogleIdToken as jest.MockedFunction<typeof verifyGoogleIdToken>
 
@@ -89,6 +93,16 @@ describe('GoogleAuthService link / unlink / status', () => {
     await service.unlink('user-1', 'pw')
     expect(authService.verifyUserPassword).toHaveBeenCalledWith('user-1', 'pw')
     expect(identityRepo.softRemove).toHaveBeenCalledWith(identity)
+  })
+
+  it('unlink refused when disabled', async () => {
+    appConfig.AUTH_PASSWORD_ENABLED = false
+    try {
+      await expect(service.unlink('user-1', 'pw')).rejects.toBeInstanceOf(ForbiddenException)
+      expect(identityRepo.softRemove).not.toHaveBeenCalled()
+    } finally {
+      appConfig.AUTH_PASSWORD_ENABLED = true
+    }
   })
 
   it('unlink with a wrong password is 400 and removes nothing', async () => {

@@ -33,8 +33,23 @@ export class AuthController {
 
   @Post('login')
   async azureAdSignIn(@Body() body: LoginDto, @Req() req: Request, @Res() res: Response) {
+    await this.signIn(body, req, res)
+  }
+
+  // Break-glass for when password login is switched off. Not linked from the UI.
+  @Post('login/admin')
+  async superAdminSignIn(@Body() body: LoginDto, @Req() req: Request, @Res() res: Response) {
+    await this.signIn(body, req, res, { superAdminOnly: true })
+  }
+
+  private async signIn(
+    body: LoginDto,
+    req: Request,
+    res: Response,
+    opts?: { superAdminOnly?: boolean }
+  ) {
     const rememberDeviceToken = req.cookies?.[EnumCookieKeys.REMEMBER_DEVICE] as string | undefined
-    const result = await this.authService.login(body, rememberDeviceToken)
+    const result = await this.authService.login(body, rememberDeviceToken, opts)
 
     if (result.twoFactorRequired) {
       res.send({ twoFactorRequired: true, pendingToken: result.pendingToken })

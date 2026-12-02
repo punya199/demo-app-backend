@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
@@ -558,6 +558,46 @@ describe('AuthService', () => {
       expect(userRepo.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: EnumUserStatus.BLOCKED })
       )
+    })
+  })
+  describe('password login switch', () => {
+    const original = appConfig.AUTH_PASSWORD_ENABLED
+    const dto = { username: 'tester', password: 'correct' }
+
+    beforeEach(() => {
+      jest.spyOn(passwordHelper, 'comparePassword').mockResolvedValue(true)
+    })
+    afterEach(() => {
+      appConfig.AUTH_PASSWORD_ENABLED = original
+    })
+
+    it('normal login 403 when disabled, before any lookup', async () => {
+      appConfig.AUTH_PASSWORD_ENABLED = false
+      await expect(service.login(dto)).rejects.toBeInstanceOf(ForbiddenException)
+      expect(userRepo.findOne).not.toHaveBeenCalled()
+    })
+
+    it('admin login works for super admin when disabled', async () => {
+      appConfig.AUTH_PASSWORD_ENABLED = false
+      userRepo.findOne.mockResolvedValue({ ...baseUser, role: UserRole.SUPER_ADMIN })
+      const result = await service.login(dto, undefined, { superAdminOnly: true })
+      expect(result).toMatchObject({ twoFactorRequired: false, accessToken: 'access' })
+    })
+
+    it('admin login 403 for plain admin with correct password', async () => {
+      appConfig.AUTH_PASSWORD_ENABLED = false
+      userRepo.findOne.mockResolvedValue({ ...baseUser, role: UserRole.ADMIN })
+      await expect(service.login(dto, undefined, { superAdminOnly: true })).rejects.toBeInstanceOf(
+        ForbiddenException
+      )
+      expect(authenticationService.signToken).not.toHaveBeenCalled()
+    })
+
+    it('normal login unaffected when enabled', async () => {
+      appConfig.AUTH_PASSWORD_ENABLED = true
+      userRepo.findOne.mockResolvedValue({ ...baseUser })
+      const result = await service.login(dto)
+      expect(result).toMatchObject({ twoFactorRequired: false, accessToken: 'access' })
     })
   })
 })
