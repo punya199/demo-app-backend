@@ -10,7 +10,7 @@ const guardsOf = (method: keyof LineAuthController) =>
     | undefined
 
 describe('LineAuthController guards', () => {
-  it.each(['status', 'startLink', 'link', 'unlink'] as const)(
+  it.each(['status', 'startLink', 'link', 'liffLink', 'unlink'] as const)(
     '%s runs the JWT guard before the per-user rate limit',
     method => {
       const guards = guardsOf(method) ?? []
@@ -21,7 +21,7 @@ describe('LineAuthController guards', () => {
     }
   )
 
-  it('login stays public (no guards)', () => {
-    expect(guardsOf('login')).toBeUndefined()
+  it.each(['login', 'liffLogin'] as const)('%s stays public (no guards)', method => {
+    expect(guardsOf(method)).toBeUndefined()
   })
 })

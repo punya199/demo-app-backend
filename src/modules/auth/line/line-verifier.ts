@@ -31,9 +31,35 @@ const postForm = async (url: string, body: Record<string, string>) => {
   return (await res.json()) as Record<string, unknown>
 }
 
-// Swaps the authorization code (with the PKCE verifier) for an ID token, then has LINE verify that
-// token for our channel and nonce. We keep two facts: the immutable `sub` (the LINE user id) and
-// the email, which LINE does not promise is verified, so it is display-only and never a match key.
+// Has LINE verify an ID token for our channel (signature, expiry, audience; the nonce too when one
+// was sent). We keep two facts: the immutable `sub` (the LINE user id) and the email, which LINE
+// does not promise is verified, so it is display-only and never a match key. Used by the web flow
+// (after its code exchange) and by LIFF, which hands the page an ID token directly. A LIFF token
+// carries no nonce, so it is only as strong as its ~1 hour lifetime.
+export const verifyLineIdToken = async (
+  idToken: string,
+  nonce?: string
+): Promise<{ subject: string; email: string }> => {
+  const clientId = appConfig.LINE_CHANNEL_ID
+  if (!clientId) {
+    throw new ServiceUnavailableException('LINE sign-in is not configured')
+  }
+  const claims = await postForm(VERIFY_URL, {
+    id_token: idToken,
+    client_id: clientId,
+    ...(nonce ? { nonce } : {}),
+  })
+  if (typeof claims.sub !== 'string' || !claims.sub || (nonce && claims.nonce !== nonce)) {
+    throw new UnauthorizedException('LINE account is not allowed')
+  }
+  const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : ''
+  if (!email.includes('@')) {
+    throw new BadRequestException(LINE_NO_EMAIL)
+  }
+  return { subject: claims.sub, email }
+}
+
+// Swaps the authorization code (with the PKCE verifier) for an ID token, then verifies it.
 export const verifyLineCode = async (
   params: LineCodeDto
 ): Promise<{ subject: string; email: string }> => {
@@ -52,17 +78,5 @@ export const verifyLineCode = async (
   if (typeof token.id_token !== 'string') {
     throw new UnauthorizedException('LINE did not return an ID token')
   }
-  const claims = await postForm(VERIFY_URL, {
-    id_token: token.id_token,
-    client_id: clientId,
-    nonce: params.nonce,
-  })
-  if (typeof claims.sub !== 'string' || !claims.sub || claims.nonce !== params.nonce) {
-    throw new UnauthorizedException('LINE account is not allowed')
-  }
-  const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : ''
-  if (!email.includes('@')) {
-    throw new BadRequestException(LINE_NO_EMAIL)
-  }
-  return { subject: claims.sub, email }
+  return verifyLineIdToken(token.id_token, params.nonce)
 }

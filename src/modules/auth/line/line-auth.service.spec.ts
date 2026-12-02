@@ -14,10 +14,11 @@ import { InMemoryKvStore } from '../../kv-store/in-memory-kv-store'
 import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
 import { LineAuthService } from './line-auth.service'
-import { verifyLineCode } from './line-verifier'
+import { verifyLineCode, verifyLineIdToken } from './line-verifier'
 
 jest.mock('./line-verifier')
 const verify = verifyLineCode as jest.MockedFunction<typeof verifyLineCode>
+const verifyToken = verifyLineIdToken as jest.MockedFunction<typeof verifyLineIdToken>
 const appCfg = {
   AUTH_PASSWORD_ENABLED: true,
   AUTH_LINE_ENABLED: true,
@@ -77,6 +78,7 @@ describe('LineAuthService', () => {
         ),
     }
     verify.mockReset().mockResolvedValue({ subject: 'U1', email: 'a@corp.example' })
+    verifyToken.mockReset().mockResolvedValue({ subject: 'U1', email: 'a@corp.example' })
     const module = await Test.createTestingModule({
       providers: [
         LineAuthService,
@@ -264,6 +266,94 @@ describe('LineAuthService', () => {
         await expect(service.login(code, '1.1.1.1')).rejects.toBeInstanceOf(ConflictException)
         expect(em.save).not.toHaveBeenCalled()
       })
+    })
+  })
+
+  describe('LIFF (ID token, no code exchange)', () => {
+    const activeUser = {
+      id: 'u-1',
+      username: 'tester',
+      role: UserRole.USER,
+      status: EnumUserStatus.ACTIVE,
+    }
+
+    it('login verifies the ID token (never the code) and issues tokens for a linked user', async () => {
+      identityRepo.findOne.mockResolvedValue({ subject: 'U1', user: activeUser })
+      await expect(service.loginWithIdToken('idt', '1.1.1.1')).resolves.toEqual({
+        accessToken: 'a',
+        refreshToken: 'r',
+      })
+      expect(verifyToken).toHaveBeenCalledWith('idt')
+      expect(verify).not.toHaveBeenCalled()
+      expect(authService.issueTokens).toHaveBeenCalledWith(activeUser)
+    })
+
+    it('login keeps the same rules: 403 when switched off (before LINE), 403 for an unknown account', async () => {
+      await expect(service.loginWithIdToken('idt', '1.1.1.1')).rejects.toBeInstanceOf(
+        ForbiddenException
+      )
+      expect(em.save).not.toHaveBeenCalled()
+      appCfg.AUTH_LINE_ENABLED = false
+      await expect(service.loginWithIdToken('idt', '1.1.1.1')).rejects.toBeInstanceOf(
+        ForbiddenException
+      )
+      expect(verifyToken).toHaveBeenCalledTimes(1)
+    })
+
+    it('login auto-creates like the web flow when switched on and the username is free', async () => {
+      appCfg.LINE_AUTO_CREATE_USERS = true
+      await service.loginWithIdToken('idt', '1.1.1.1')
+      expect(em.save).toHaveBeenCalledWith(
+        UserEntity,
+        expect.objectContaining({ username: 'a@corp.example' })
+      )
+      takenUser = { id: 'other' }
+      await expect(service.loginWithIdToken('idt', '1.1.1.1')).rejects.toBeInstanceOf(
+        ConflictException
+      )
+    })
+
+    it('login shares the per-ip throttle and stops before calling LINE', async () => {
+      identityRepo.findOne.mockResolvedValue({ user: activeUser })
+      for (let i = 0; i < 10; i++) await service.loginWithIdToken('idt', '3.3.3.3')
+      verifyToken.mockClear()
+      await expect(service.loginWithIdToken('idt', '3.3.3.3')).rejects.toBeInstanceOf(HttpException)
+      expect(verifyToken).not.toHaveBeenCalled()
+    })
+
+    it('link checks the password first, then stores sub and email', async () => {
+      await expect(
+        service.linkWithIdToken('user-1', { idToken: 'idt', password: 'pw' })
+      ).resolves.toEqual({ email: 'a@corp.example' })
+      expect(authService.verifyUserPassword).toHaveBeenCalledWith('user-1', 'pw')
+      expect(identityRepo.save).toHaveBeenCalledWith({
+        userId: 'user-1',
+        provider: EnumIdentityProvider.LINE,
+        subject: 'U1',
+        email: 'a@corp.example',
+      })
+    })
+
+    it('link with a wrong password never verifies the token and saves nothing', async () => {
+      authService.verifyUserPassword.mockRejectedValue(new BadRequestException())
+      await expect(
+        service.linkWithIdToken('user-1', { idToken: 'idt', password: 'bad' })
+      ).rejects.toBeInstanceOf(BadRequestException)
+      expect(verifyToken).not.toHaveBeenCalled()
+      expect(identityRepo.save).not.toHaveBeenCalled()
+    })
+
+    it('link maps a unique violation to 409, and is 403 when LINE is off before any password check', async () => {
+      identityRepo.save.mockRejectedValue({ code: '23505' })
+      await expect(
+        service.linkWithIdToken('user-1', { idToken: 'idt', password: 'pw' })
+      ).rejects.toBeInstanceOf(ConflictException)
+      appCfg.AUTH_LINE_ENABLED = false
+      authService.verifyUserPassword.mockClear()
+      await expect(
+        service.linkWithIdToken('user-1', { idToken: 'idt', password: 'pw' })
+      ).rejects.toBeInstanceOf(ForbiddenException)
+      expect(authService.verifyUserPassword).not.toHaveBeenCalled()
     })
   })
 })
