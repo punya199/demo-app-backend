@@ -1,15 +1,5 @@
 // user.controller.ts
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Put,
-  Query,
-} from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { EnumPermissionFeatureName } from '../../db/entities/permissions'
 import { UserRole } from '../../db/entities/user.entity'
@@ -19,7 +9,6 @@ import { ChangePasswordDto } from './dto/change-password.dto'
 import { EditRoleUserDto } from './dto/edit-role-user'
 import { EditUserPermissionsDto } from './dto/edit-user-permissions.dto'
 import { GetUserOptionsParamsDto } from './dto/get-user-options.dto'
-import { RegisterUserDto } from './dto/register-user'
 import { UpdateNicknameDto } from './dto/update-nickname.dto'
 import { UserService } from './user.service'
 
@@ -52,13 +41,6 @@ export class UserController {
   @Get('unlinked-count')
   getUnlinkedCount() {
     return this.userService.countUnlinked()
-  }
-
-  // Closed to the public: only a super admin creates accounts (removed in the Google-only phase).
-  @AuthUser(UserRole.SUPER_ADMIN)
-  @Post('register')
-  registerUser(@Body() dto: RegisterUserDto) {
-    return this.userService.registerUser(dto)
   }
 
   @AuthUser()

@@ -51,28 +51,6 @@ describe('UserService', () => {
     jest.restoreAllMocks()
   })
 
-  describe('registerUser', () => {
-    it('rejects a username that already exists', async () => {
-      userRepo.findOne.mockResolvedValue({ id: 'existing' })
-
-      await expect(
-        service.registerUser({ username: 'taken', password: 'password123' })
-      ).rejects.toThrow(HttpException)
-      expect(userRepo.save).not.toHaveBeenCalled()
-    })
-
-    it('hashes the password before saving a new user', async () => {
-      userRepo.findOne.mockResolvedValue(null)
-      jest.spyOn(passwordHelper, 'hashPassword').mockResolvedValue('hashed-value')
-
-      await service.registerUser({ username: 'newbie', password: 'plain-text' })
-
-      expect(userRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ password: 'hashed-value', role: UserRole.USER })
-      )
-    })
-  })
-
   describe('changePassword', () => {
     it('throws when the user does not exist', async () => {
       userRepo.findOne.mockResolvedValue(null)
@@ -154,13 +132,6 @@ describe('UserService', () => {
       userRepo.update.mockResolvedValue({ affected: 1 })
       await expect(service.updateNickname('u-1', 'Mint')).resolves.toEqual({ nickname: 'Mint' })
       expect(userRepo.update).toHaveBeenCalledWith({ id: 'u-1' }, { nickname: 'Mint' })
-    })
-
-    it('registerUser starts the nickname as the username', async () => {
-      userRepo.findOne.mockResolvedValue(null)
-      jest.spyOn(passwordHelper, 'hashPassword').mockResolvedValue('hashed-value')
-      await service.registerUser({ username: 'newbie', password: 'plain-text' })
-      expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ nickname: 'newbie' }))
     })
 
     it('getUserOptions labels each option with the nickname, falling back to the username', async () => {
@@ -252,10 +223,6 @@ describe('UserService', () => {
 describe('UserController access', () => {
   const roleOf = (method: keyof UserController) =>
     Reflect.getMetadata('role', UserController.prototype[method]) as UserRole | undefined
-
-  it('register requires a super admin (public API closed)', () => {
-    expect(roleOf('registerUser')).toBe(UserRole.SUPER_ADMIN)
-  })
 
   it('unlinked-count requires an admin', () => {
     expect(roleOf('getUnlinkedCount')).toBe(UserRole.ADMIN)
