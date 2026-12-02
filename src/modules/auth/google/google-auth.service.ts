@@ -7,10 +7,12 @@ import {
   Injectable,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { randomBytes } from 'crypto'
+import { DataSource, Repository } from 'typeorm'
 import appConfig from '../../../config/app-config'
 import { EnumIdentityProvider, UserIdentityEntity } from '../../../db/entities/user-identity.entity'
-import { EnumUserStatus } from '../../../db/entities/user.entity'
+import { EnumUserStatus, UserEntity, UserRole } from '../../../db/entities/user.entity'
+import { hashPassword } from '../../../utils/password-helper'
 import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
 import { GoogleLinkDto } from './dto/google-link.dto'
@@ -25,7 +27,8 @@ export class GoogleAuthService {
     @InjectRepository(UserIdentityEntity)
     private readonly identityRepo: Repository<UserIdentityEntity>,
     private readonly authService: AuthService,
-    private readonly kv: KvStore
+    private readonly kv: KvStore,
+    private readonly db: DataSource
   ) {}
 
   // Public route, so the throttle is per ip (kv_store keeps it correct across replicas) and runs
@@ -35,16 +38,16 @@ export class GoogleAuthService {
     if (attempts > LOGIN_ATTEMPTS_PER_MINUTE) {
       throw new HttpException('Too many requests', HttpStatus.TOO_MANY_REQUESTS)
     }
-    const { subject } = await verifyGoogleIdToken(idToken)
-    const identity = await this.identityRepo.findOne({
-      where: { provider: EnumIdentityProvider.GOOGLE, subject },
-      relations: { user: true },
-    })
+    const { subject, email } = await verifyGoogleIdToken(idToken)
+    let identity = await this.findBySubject(subject)
     // A soft-deleted user comes back as a null relation.
     if (!identity?.user) {
-      throw new ForbiddenException(
-        'ยังไม่ได้ผูกบัญชี Google กรุณาเข้าสู่ระบบด้วยรหัสผ่านแล้วผูกบัญชี'
-      )
+      if (!appConfig.GOOGLE_AUTO_CREATE_USERS) {
+        throw new ForbiddenException(
+          'ยังไม่ได้ผูกบัญชี Google กรุณาเข้าสู่ระบบด้วยรหัสผ่านแล้วผูกบัญชี'
+        )
+      }
+      identity = await this.autoCreate(subject, email)
     }
     if (identity.user.status === EnumUserStatus.INACTIVE) {
       throw new BadRequestException('บัญชีนี้ถูกปิดการใช้งาน')
@@ -53,6 +56,63 @@ export class GoogleAuthService {
       throw new BadRequestException('บัญชีนี้ถูกระงับการใช้งาน')
     }
     return this.authService.issueTokens(identity.user)
+  }
+
+  // Creates a USER for a first Google sign-in. The username is the Google email, so any existing
+  // row with it (inactive, blocked, soft-deleted too) is a 409: otherwise a stranger could take a
+  // privileged username or shake off a block by signing up again.
+  private async autoCreate(subject: string, email: string) {
+    // Never revealed: the account can only sign in through Google (or an admin-set password).
+    const password = await hashPassword(randomBytes(32).toString('hex'))
+    try {
+      return await this.db.transaction(async em => {
+        const taken = await em.findOne(UserEntity, {
+          where: { username: email },
+          withDeleted: true,
+        })
+        if (taken) {
+          throw new ConflictException(
+            'บัญชีนี้ไม่สามารถสมัครด้วย Google ได้ กรุณาติดต่อผู้ดูแลระบบ'
+          )
+        }
+        const user = await em.save(
+          UserEntity,
+          em.create(UserEntity, {
+            username: email,
+            password,
+            role: UserRole.USER,
+            status: EnumUserStatus.ACTIVE,
+          })
+        )
+        const identity = await em.save(
+          UserIdentityEntity,
+          em.create(UserIdentityEntity, {
+            userId: user.id,
+            provider: EnumIdentityProvider.GOOGLE,
+            subject,
+            email,
+          })
+        )
+        return Object.assign(identity, { user })
+      })
+    } catch (error) {
+      if ((error as { code?: string }).code !== UNIQUE_VIOLATION) {
+        throw error
+      }
+      // A concurrent first sign-in won the race: use its identity if it is ours.
+      const winner = await this.findBySubject(subject)
+      if (!winner?.user) {
+        throw new ConflictException('บัญชีนี้ไม่สามารถสมัครด้วย Google ได้ กรุณาติดต่อผู้ดูแลระบบ')
+      }
+      return winner
+    }
+  }
+
+  private findBySubject(subject: string) {
+    return this.identityRepo.findOne({
+      where: { provider: EnumIdentityProvider.GOOGLE, subject },
+      relations: { user: true },
+    })
   }
 
   // Password first: a stolen access token alone must not be able to attach someone's Google account.

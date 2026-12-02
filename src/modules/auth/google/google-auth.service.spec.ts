@@ -6,8 +6,9 @@ import {
 } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
+import { DataSource } from 'typeorm'
 import { EnumIdentityProvider, UserIdentityEntity } from '../../../db/entities/user-identity.entity'
-import { EnumUserStatus, UserRole } from '../../../db/entities/user.entity'
+import { EnumUserStatus, UserEntity, UserRole } from '../../../db/entities/user.entity'
 import { InMemoryKvStore } from '../../kv-store/in-memory-kv-store'
 import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
@@ -31,6 +32,7 @@ describe('GoogleAuthService link / unlink / status', () => {
     create: jest.Mock
     softRemove: jest.Mock
   }
+  let em: { findOne: jest.Mock; create: jest.Mock; save: jest.Mock }
   let authService: { verifyUserPassword: jest.Mock; issueTokens: jest.Mock }
 
   beforeEach(async () => {
@@ -44,6 +46,15 @@ describe('GoogleAuthService link / unlink / status', () => {
       verifyUserPassword: jest.fn().mockResolvedValue(undefined),
       issueTokens: jest.fn().mockResolvedValue({ accessToken: 'a', refreshToken: 'r' }),
     }
+    em = {
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockImplementation((_entity: unknown, v: unknown) => v),
+      save: jest
+        .fn()
+        .mockImplementation((_entity: unknown, v: Record<string, unknown>) =>
+          Promise.resolve({ id: 'new-id', ...v })
+        ),
+    }
     verify.mockReset().mockResolvedValue({ subject: 'sub-1', email: 'a@corp.example' })
 
     const module = await Test.createTestingModule({
@@ -52,6 +63,10 @@ describe('GoogleAuthService link / unlink / status', () => {
         { provide: getRepositoryToken(UserIdentityEntity), useValue: identityRepo },
         { provide: AuthService, useValue: authService },
         { provide: KvStore, useValue: new InMemoryKvStore() },
+        {
+          provide: DataSource,
+          useValue: { transaction: (cb: (m: typeof em) => unknown) => cb(em) },
+        },
       ],
     }).compile()
     service = module.get(GoogleAuthService)
@@ -157,6 +172,92 @@ describe('GoogleAuthService link / unlink / status', () => {
     it('answers 403 when the linked user was soft-deleted', async () => {
       identityRepo.findOne.mockResolvedValue(identityOf(null))
       await expect(service.login('tok', '1.1.1.1')).rejects.toBeInstanceOf(ForbiddenException)
+    })
+
+    describe('auto-create', () => {
+      beforeEach(() => {
+        appConfig.GOOGLE_AUTO_CREATE_USERS = true
+        identityRepo.findOne.mockResolvedValue(null)
+      })
+      afterEach(() => {
+        appConfig.GOOGLE_AUTO_CREATE_USERS = false
+      })
+
+      it('creates user + identity and issues tokens for an unknown subject when enabled', async () => {
+        await expect(service.login('tok', '5.5.5.5')).resolves.toEqual({
+          accessToken: 'a',
+          refreshToken: 'r',
+        })
+        expect(em.save).toHaveBeenCalledWith(UserEntity, expect.anything())
+        expect(em.save).toHaveBeenCalledWith(
+          UserIdentityEntity,
+          expect.objectContaining({
+            provider: EnumIdentityProvider.GOOGLE,
+            subject: 'sub-1',
+            email: 'a@corp.example',
+            userId: 'new-id',
+          })
+        )
+        expect(authService.issueTokens).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'new-id' })
+        )
+      })
+
+      it('created user has role USER, status ACTIVE, username = email, unguessable password', async () => {
+        await service.login('tok', '5.5.5.5')
+        const call = (em.create.mock.calls as [unknown, Record<string, unknown>][]).find(
+          c => c[0] === UserEntity
+        )
+        const created = call?.[1] ?? {}
+        expect(created).toMatchObject({
+          username: 'a@corp.example',
+          role: UserRole.USER,
+          status: EnumUserStatus.ACTIVE,
+        })
+        expect(created.password).toMatch(/^\$2[aby]\$/)
+      })
+
+      it.each([EnumUserStatus.ACTIVE, EnumUserStatus.INACTIVE, EnumUserStatus.BLOCKED])(
+        'email matches an existing (%s or soft-deleted) username → 409, nothing saved',
+        async status => {
+          em.findOne.mockResolvedValue({ id: 'old', status })
+          await expect(service.login('tok', '5.5.5.5')).rejects.toBeInstanceOf(ConflictException)
+          expect(em.findOne).toHaveBeenCalledWith(
+            UserEntity,
+            expect.objectContaining({ withDeleted: true, where: { username: 'a@corp.example' } })
+          )
+          expect(em.save).not.toHaveBeenCalled()
+          expect(authService.issueTokens).not.toHaveBeenCalled()
+        }
+      )
+
+      it('23505 race falls back to the winner identity and issues tokens', async () => {
+        em.save.mockRejectedValueOnce({ code: '23505' })
+        identityRepo.findOne
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(identityOf(activeUser))
+        await expect(service.login('tok', '5.5.5.5')).resolves.toEqual({
+          accessToken: 'a',
+          refreshToken: 'r',
+        })
+        expect(authService.issueTokens).toHaveBeenCalledWith(activeUser)
+      })
+
+      it('23505 with no winner identity → 409', async () => {
+        em.save.mockRejectedValueOnce({ code: '23505' })
+        await expect(service.login('tok', '5.5.5.5')).rejects.toBeInstanceOf(ConflictException)
+      })
+
+      it('other database errors are not swallowed', async () => {
+        em.save.mockRejectedValueOnce(new Error('connection lost'))
+        await expect(service.login('tok', '5.5.5.5')).rejects.toThrow('connection lost')
+      })
+
+      it('unknown subject → 403 when disabled, nothing created', async () => {
+        appConfig.GOOGLE_AUTO_CREATE_USERS = false
+        await expect(service.login('tok', '5.5.5.5')).rejects.toBeInstanceOf(ForbiddenException)
+        expect(em.save).not.toHaveBeenCalled()
+      })
     })
 
     it('throttles the 11th attempt from one ip within a minute, before verifying the token', async () => {
