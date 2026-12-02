@@ -525,4 +525,39 @@ describe('AuthService', () => {
       expect(userRepo.save).not.toHaveBeenCalled()
     })
   })
+
+  describe('verifyUserPassword', () => {
+    it('passes silently for the correct password', async () => {
+      userRepo.findOne.mockResolvedValue({ ...baseUser })
+      jest.spyOn(passwordHelper, 'comparePassword').mockResolvedValue(true)
+
+      await expect(service.verifyUserPassword('user-1', 'correct')).resolves.toBeUndefined()
+    })
+
+    it('rejects a wrong password with 400', async () => {
+      userRepo.findOne.mockResolvedValue({ ...baseUser })
+      jest.spyOn(passwordHelper, 'comparePassword').mockResolvedValue(false)
+
+      await expect(service.verifyUserPassword('user-1', 'wrong')).rejects.toThrow(
+        BadRequestException
+      )
+      expect(userRepo.save).not.toHaveBeenCalled()
+    })
+
+    it('blocks the account on the 5th wrong password, sharing the login counter', async () => {
+      userRepo.findOne.mockImplementation(() => Promise.resolve({ ...baseUser }))
+      jest.spyOn(passwordHelper, 'comparePassword').mockResolvedValue(false)
+
+      await expect(service.login({ username: 'tester', password: 'wrong' })).rejects.toThrow()
+      for (let i = 0; i < 3; i++) {
+        await expect(service.verifyUserPassword('user-1', 'wrong')).rejects.toThrow()
+      }
+      expect(userRepo.save).not.toHaveBeenCalled()
+
+      await expect(service.verifyUserPassword('user-1', 'wrong')).rejects.toThrow()
+      expect(userRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: EnumUserStatus.BLOCKED })
+      )
+    })
+  })
 })

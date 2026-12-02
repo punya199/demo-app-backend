@@ -3,14 +3,17 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import appConfig from '../../config/app-config'
 import { PermissionsEntity } from '../../db/entities/permissions'
 import { UserEntity } from '../../db/entities/user.entity'
+import { UserIdentityEntity } from '../../db/entities/user-identity.entity'
 import { AuthenticationModule } from '../authentication/authentication.module'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
+import { GoogleAuthController } from './google/google-auth.controller'
+import { GoogleAuthService } from './google/google-auth.service'
 import { TwoFactorPendingGuard } from './two-factor-pending.guard'
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserEntity, PermissionsEntity]),
+    TypeOrmModule.forFeature([UserEntity, PermissionsEntity, UserIdentityEntity]),
     AuthenticationModule.register({
       jwt: {
         secret: appConfig.JWT_SECRET,
@@ -26,7 +29,7 @@ import { TwoFactorPendingGuard } from './two-factor-pending.guard'
     }),
   ],
 
-  controllers: [AuthController],
-  providers: [AuthService, TwoFactorPendingGuard],
+  controllers: [AuthController, GoogleAuthController],
+  providers: [AuthService, GoogleAuthService, TwoFactorPendingGuard],
 })
 export class AuthModule {}
