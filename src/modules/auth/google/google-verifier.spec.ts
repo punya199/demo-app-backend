@@ -5,7 +5,7 @@ import { verifyGoogleIdToken } from './google-verifier'
 
 jest.mock('../../../config/app-config', () => ({
   __esModule: true,
-  default: { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_ALLOWED_DOMAIN: 'corp.example' },
+  default: { GOOGLE_CLIENT_ID: 'client-id' },
 }))
 jest.mock('google-auth-library')
 
@@ -17,7 +17,6 @@ const payload = (extra: Record<string, unknown> = {}) => ({
     sub: 'sub-1',
     email: 'a@corp.example',
     email_verified: true,
-    hd: 'corp.example',
     ...extra,
   }),
 })
@@ -28,7 +27,7 @@ describe('verifyGoogleIdToken', () => {
     ;(appConfig as { GOOGLE_CLIENT_ID: string }).GOOGLE_CLIENT_ID = 'client-id'
   })
 
-  it('returns subject and email for a valid workspace token', async () => {
+  it('returns subject and email for a valid token', async () => {
     verifyIdToken.mockResolvedValue(payload())
     await expect(verifyGoogleIdToken('tok')).resolves.toEqual({
       subject: 'sub-1',
@@ -42,14 +41,12 @@ describe('verifyGoogleIdToken', () => {
     await expect(verifyGoogleIdToken('tok')).rejects.toBeInstanceOf(UnauthorizedException)
   })
 
-  it('rejects a token without hd (personal gmail)', async () => {
-    verifyIdToken.mockResolvedValue(payload({ hd: undefined }))
-    await expect(verifyGoogleIdToken('tok')).rejects.toBeInstanceOf(UnauthorizedException)
-  })
-
-  it('rejects hd of another domain', async () => {
-    verifyIdToken.mockResolvedValue(payload({ hd: 'other.example' }))
-    await expect(verifyGoogleIdToken('tok')).rejects.toBeInstanceOf(UnauthorizedException)
+  it('accepts a personal Gmail token (no domain restriction)', async () => {
+    verifyIdToken.mockResolvedValue(payload({ email: 'a@gmail.com' }))
+    await expect(verifyGoogleIdToken('tok')).resolves.toEqual({
+      subject: 'sub-1',
+      email: 'a@gmail.com',
+    })
   })
 
   it('maps a library throw (expired or wrong audience) to UnauthorizedException', async () => {

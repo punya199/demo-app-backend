@@ -21,12 +21,7 @@ export const verifyGoogleIdToken = async (
   } catch {
     throw new UnauthorizedException('Google token is invalid or expired')
   }
-  if (
-    !payload?.sub ||
-    !payload.email ||
-    payload.email_verified !== true ||
-    payload.hd !== appConfig.GOOGLE_ALLOWED_DOMAIN
-  ) {
+  if (!payload?.sub || !payload.email || payload.email_verified !== true) {
     throw new UnauthorizedException('Google account is not allowed')
   }
   return { subject: payload.sub, email: payload.email }

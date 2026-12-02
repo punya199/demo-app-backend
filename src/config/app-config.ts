@@ -48,7 +48,6 @@ export const appConfig = {
 
   // Optional - Google sign-in is disabled (503) while GOOGLE_CLIENT_ID is empty.
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? '',
-  GOOGLE_ALLOWED_DOMAIN: process.env.GOOGLE_ALLOWED_DOMAIN ?? '',
 
   // Number of reverse proxies in front of the app (0 = none). Needed so req.ip is the real client.
   TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? 0),
@@ -123,13 +122,6 @@ const joiObject: IJoiObject = {
     .optional()
     .description('Reverse proxies in front'),
   GOOGLE_CLIENT_ID: Joi.string().allow('').optional().description('Google OAuth web client id'),
-  GOOGLE_ALLOWED_DOMAIN: Joi.string()
-    .when('GOOGLE_CLIENT_ID', {
-      is: Joi.string().min(1),
-      then: Joi.required(),
-      otherwise: Joi.allow('').optional(),
-    })
-    .description('Only Google accounts of this Workspace domain (hd claim) may sign in'),
 }
 
 export const validationSchema = Joi.object<IJoiObject>(joiObject)
