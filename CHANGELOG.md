@@ -1,3 +1,10 @@
+# [1.64.0](https://github.com/punya199/demo-app-backend/compare/v1.63.0...v1.64.0) (2026-12-02)
+
+
+### New
+
+* add a user nickname with an endpoint to change it ([f9392c6](https://github.com/punya199/demo-app-backend/commit/f9392c6f83276d38bde833a527ba961841aa2a7d))
+
 # [1.63.0](https://github.com/punya199/demo-app-backend/compare/v1.62.1...v1.63.0) (2026-12-02)
 
 
