@@ -13,7 +13,13 @@ export const pinoConfig: Params = {
   pinoHttp: {
     level: logLevel,
     redact: {
-      paths: ['req.body.password', 'req.headers.authorization'],
+      paths: [
+        'req.body.password',
+        'req.body.idToken',
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'res.headers["set-cookie"]',
+      ],
       censor: '********',
     },
     // serializers: {
