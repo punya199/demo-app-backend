@@ -45,6 +45,10 @@ export const appConfig = {
   GOOGLE_SHEETS_SPREADSHEET_ID: process.env.GOOGLE_SHEETS_SPREADSHEET_ID ?? '',
   GOOGLE_SHEETS_CLIENT_EMAIL: process.env.GOOGLE_SHEETS_CLIENT_EMAIL ?? '',
   GOOGLE_SHEETS_PRIVATE_KEY: fs.readFileSync('private/secret/google_sheets.key', 'utf8'),
+
+  // Optional - Google sign-in is disabled (503) while GOOGLE_CLIENT_ID is empty.
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? '',
+  GOOGLE_ALLOWED_DOMAIN: process.env.GOOGLE_ALLOWED_DOMAIN ?? '',
 }
 
 type IConfigKey = keyof typeof appConfig
@@ -109,6 +113,15 @@ const joiObject: IJoiObject = {
     .allow('')
     .optional()
     .description('Service account private key for the paojiao-ledger Google Sheet (Phase B)'),
+
+  GOOGLE_CLIENT_ID: Joi.string().allow('').optional().description('Google OAuth web client id'),
+  GOOGLE_ALLOWED_DOMAIN: Joi.string()
+    .when('GOOGLE_CLIENT_ID', {
+      is: Joi.string().min(1),
+      then: Joi.required(),
+      otherwise: Joi.allow('').optional(),
+    })
+    .description('Only Google accounts of this Workspace domain (hd claim) may sign in'),
 }
 
 export const validationSchema = Joi.object<IJoiObject>(joiObject)
