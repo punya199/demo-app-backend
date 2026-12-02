@@ -6,7 +6,7 @@ import { HouseRentService } from './house-rent.service'
 
 // Query builder stub: every chained call returns itself, terminals resolve to `result`.
 const qb = (result: unknown) => {
-  const chain: any = new Proxy(
+  const chain: object = new Proxy(
     {},
     {
       get: (_t, name: string) =>
@@ -116,15 +116,17 @@ describe('HouseRentService.getHouseRent', () => {
       ]),
     })
     const { houseRent } = await makeService(houseRentRepo, attachmentRepo).getHouseRent('h')
-    expect(houseRent.attachments.map((a: any) => a.id)).toEqual(['a1'])
-    expect(houseRent.rents?.map((r: any) => r.attachments.length)).toEqual([1, 0])
+    expect(houseRent.attachments.map((a: { id: string }) => a.id)).toEqual(['a1'])
+    expect(houseRent.rents?.map((r: { attachments: unknown[] }) => r.attachments.length)).toEqual([
+      1, 0,
+    ])
   })
 
   it('only queries house-level attachments when there are no details', async () => {
     const houseRentRepo = repo({ findOne: jest.fn().mockResolvedValue({ id: 'h' }) })
     const attachmentRepo = repo()
     await makeService(houseRentRepo, attachmentRepo).getHouseRent('h')
-    expect(attachmentRepo.find.mock.calls[0][0].where).toHaveLength(1)
+    expect((attachmentRepo.find.mock.calls[0] as [{ where: unknown[] }])[0].where).toHaveLength(1)
   })
 
   it('handles a missing house rent', async () => {
@@ -235,7 +237,9 @@ describe('HouseRentService.getHouseRentOverview', () => {
       rents: [{ month: '2026-01-01', waterPrice: 100, electricity }],
     }
     const houseRentRepo = repo({ createQueryBuilder: jest.fn(() => qb([houseRent])) })
-    const { data } = (await makeService(houseRentRepo).getHouseRentOverview()) as any
+    const { data } = (await makeService(houseRentRepo).getHouseRentOverview()) as unknown as {
+      data: { members: Record<string, Record<string, unknown>> }[]
+    }
 
     expect(data).toHaveLength(1)
     expect(data[0]).toMatchObject({
@@ -287,7 +291,9 @@ describe('HouseRentService.getHouseRentOverview', () => {
   it('handles a rent month for a house without members', async () => {
     const houseRent = { ...base, rents: [{ month: 'm', waterPrice: 0, electricity }] }
     const houseRentRepo = repo({ createQueryBuilder: jest.fn(() => qb([houseRent])) })
-    const { data } = (await makeService(houseRentRepo).getHouseRentOverview()) as any
+    const { data } = (await makeService(houseRentRepo).getHouseRentOverview()) as unknown as {
+      data: { members?: Record<string, unknown> }[]
+    }
     expect(data[0].members).toBeUndefined()
   })
 })

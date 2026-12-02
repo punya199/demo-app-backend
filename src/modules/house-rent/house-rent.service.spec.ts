@@ -59,7 +59,7 @@ describe('HouseRentService detail attachments', () => {
     find: jest.fn((entity: { name: string }) =>
       Promise.resolve(entity === AttachmentEntity ? taken : removed)
     ),
-    save: jest.fn((_entity: unknown, rows: any) =>
+    save: jest.fn((_entity: unknown, rows: { id?: string } | { id?: string }[]) =>
       Promise.resolve(
         Array.isArray(rows)
           ? rows.map((row, i) => ({ ...row, id: row.id ?? `new-${i}` }))

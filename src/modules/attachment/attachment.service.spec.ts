@@ -1,9 +1,10 @@
 import { NotFoundException } from '@nestjs/common'
 import { AttachmentService, thumbnailKeyOf } from './attachment.service'
 
+type SentCommand = { constructor: { name: string }; input: { Key: string } }
 const send = jest.fn()
 jest.mock('../../utils/s3-client', () => ({
-  s3Client: { send: (...args: unknown[]) => send(...args) },
+  s3Client: { send: (...args: unknown[]): unknown => send(...args) },
 }))
 const mockSigned: { Key: string; ResponseContentType?: string; ResponseCacheControl?: string }[] =
   []
@@ -26,7 +27,7 @@ const missing = Object.assign(new Error('missing'), { name: 'NoSuchKey' })
 
 // `objects` = keys that exist in the bucket; records the commands sent.
 const bucket = (objects: string[]) => {
-  send.mockImplementation((cmd: { constructor: { name: string }; input: { Key: string } }) => {
+  send.mockImplementation((cmd: SentCommand) => {
     const exists = objects.includes(cmd.input.Key)
     if (cmd.constructor.name === 'PutObjectCommand') return Promise.resolve({})
     if (!exists) return Promise.reject(missing)
@@ -35,7 +36,8 @@ const bucket = (objects: string[]) => {
     })
   })
 }
-const sent = (name: string) => send.mock.calls.filter(([c]) => c.constructor.name === name)
+const sent = (name: string) =>
+  (send.mock.calls as [SentCommand][]).filter(([c]) => c.constructor.name === name)
 
 describe('thumbnailKeyOf', () => {
   it.each([
