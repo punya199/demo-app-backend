@@ -18,6 +18,21 @@ const fields = {
     confirmWhen: false,
     confirmMessage: 'Turning off Google sign-in blocks every Google login and new link. Continue?',
   }),
+  AUTH_LINE_ENABLED: z.boolean().default(false).meta({
+    title: 'LINE sign-in',
+    description:
+      'Allow LINE sign-in and linking a LINE account. Unlinking and the link status stay available. Needs LINE_CHANNEL_ID and LINE_CHANNEL_SECRET.',
+    confirmWhen: false,
+    confirmMessage: 'Turning off LINE sign-in blocks every LINE login and new link. Continue?',
+  }),
+  LINE_AUTO_CREATE_USERS: z.boolean().default(false).meta({
+    title: 'LINE auto-create users',
+    description:
+      'The first LINE sign-in of an unknown account creates a USER named after its (unverified) LINE email, if no user has that username. Open signup: any LINE account with an email can get in.',
+    confirmWhen: true,
+    confirmMessage:
+      'This opens signup to ANY LINE account that has an email. Are you sure you want to turn it on?',
+  }),
   GOOGLE_AUTO_CREATE_USERS: z.boolean().default(false).meta({
     title: 'Google auto-create users',
     description:

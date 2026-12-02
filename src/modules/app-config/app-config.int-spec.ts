@@ -41,6 +41,8 @@ describe('AppConfigService (real database)', () => {
     await expect(fresh.get()).resolves.toEqual({
       AUTH_PASSWORD_ENABLED: false,
       AUTH_GOOGLE_ENABLED: true,
+      AUTH_LINE_ENABLED: false,
+      LINE_AUTO_CREATE_USERS: false,
       GOOGLE_AUTO_CREATE_USERS: true,
     })
   })

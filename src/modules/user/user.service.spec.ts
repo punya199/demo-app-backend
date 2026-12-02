@@ -1,6 +1,7 @@
 import { HttpException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
+import { In } from 'typeorm'
 import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { PermissionsEntity } from '../../db/entities/permissions'
 import { EnumIdentityProvider, UserIdentityEntity } from '../../db/entities/user-identity.entity'
@@ -167,22 +168,39 @@ describe('UserService', () => {
   })
 
   describe('getUsers', () => {
-    it('marks each user with the linked Google email, or unlinked', async () => {
+    it('marks each user with the linked Google and LINE emails, or unlinked', async () => {
       userRepo.find.mockResolvedValue([
         { id: 'u-1', username: 'linked' },
         { id: 'u-2', username: 'plain' },
       ])
-      identityRepo.find.mockResolvedValue([{ userId: 'u-1', email: 'a@corp.example' }])
+      identityRepo.find.mockResolvedValue([
+        { userId: 'u-1', provider: EnumIdentityProvider.GOOGLE, email: 'a@corp.example' },
+        { userId: 'u-1', provider: EnumIdentityProvider.LINE, email: 'l@corp.example' },
+      ])
 
       const { users } = await service.getUsers()
 
       expect(identityRepo.find).toHaveBeenCalledWith({
-        where: { provider: EnumIdentityProvider.GOOGLE },
-        select: { userId: true, email: true },
+        where: { provider: In([EnumIdentityProvider.GOOGLE, EnumIdentityProvider.LINE]) },
+        select: { userId: true, email: true, provider: true },
       })
       expect(users).toEqual([
-        { id: 'u-1', username: 'linked', googleLinked: true, googleEmail: 'a@corp.example' },
-        { id: 'u-2', username: 'plain', googleLinked: false, googleEmail: null },
+        {
+          id: 'u-1',
+          username: 'linked',
+          googleLinked: true,
+          googleEmail: 'a@corp.example',
+          lineLinked: true,
+          lineEmail: 'l@corp.example',
+        },
+        {
+          id: 'u-2',
+          username: 'plain',
+          googleLinked: false,
+          googleEmail: null,
+          lineLinked: false,
+          lineEmail: null,
+        },
       ])
     })
 

@@ -9,6 +9,8 @@ import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
 import { GoogleAuthController } from './google/google-auth.controller'
 import { GoogleAuthService } from './google/google-auth.service'
+import { LineAuthController } from './line/line-auth.controller'
+import { LineAuthService } from './line/line-auth.service'
 import { TwoFactorPendingGuard } from './two-factor-pending.guard'
 
 @Module({
@@ -29,7 +31,7 @@ import { TwoFactorPendingGuard } from './two-factor-pending.guard'
     }),
   ],
 
-  controllers: [AuthController, GoogleAuthController],
-  providers: [AuthService, GoogleAuthService, TwoFactorPendingGuard],
+  controllers: [AuthController, GoogleAuthController, LineAuthController],
+  providers: [AuthService, GoogleAuthService, LineAuthService, TwoFactorPendingGuard],
 })
 export class AuthModule {}
