@@ -5,9 +5,12 @@ const send = jest.fn()
 jest.mock('../../utils/s3-client', () => ({
   s3Client: { send: (...args: unknown[]) => send(...args) },
 }))
+const mockSigned: { Key: string; ResponseContentType?: string }[] = []
 jest.mock('@aws-sdk/s3-request-presigner', () => ({
-  getSignedUrl: (_c: unknown, cmd: { input: { Key: string } }) =>
-    Promise.resolve(`signed:${cmd.input.Key}`),
+  getSignedUrl: (_c: unknown, cmd: { input: { Key: string; ResponseContentType?: string } }) => {
+    mockSigned.push(cmd.input)
+    return Promise.resolve(`signed:${cmd.input.Key}`)
+  },
 }))
 jest.mock('sharp', () =>
   jest.fn(() => ({
@@ -45,7 +48,10 @@ describe('AttachmentService.getAttachmentFilePresignedUrl', () => {
   const image = { filePath: 'uploads/a.png', mimeType: 'image/png' }
   const pdf = { filePath: 'uploads/a.pdf', mimeType: 'application/pdf' }
 
-  beforeEach(() => send.mockReset())
+  beforeEach(() => {
+    send.mockReset()
+    mockSigned.length = 0
+  })
 
   it('serves a PDF itself, never a thumbnail', async () => {
     bucket(['uploads/a.pdf'])
@@ -99,5 +105,19 @@ describe('AttachmentService.getAttachmentFilePresignedUrl', () => {
       make(image).getAttachmentFilePresignedUrl('1', { thumbnail: true })
     ).rejects.toThrow('denied')
     expect(sent('PutObjectCommand')).toHaveLength(0)
+  })
+
+  it('tells the browser the real content type so a PDF displays instead of downloading', async () => {
+    bucket(['uploads/a.pdf', 'uploads/a.png', 'uploads/a-thumbnail.png'])
+    await make(pdf).getAttachmentFilePresignedUrl('1', {})
+    await make(pdf).getAttachmentFilePresignedUrl('1', { thumbnail: true }) // PDF: still the file
+    await make(image).getAttachmentFilePresignedUrl('1', {})
+    await make(image).getAttachmentFilePresignedUrl('1', { thumbnail: true })
+    expect(mockSigned.map(s => s.ResponseContentType)).toEqual([
+      'application/pdf',
+      'application/pdf',
+      'image/png',
+      'image/png',
+    ])
   })
 })
