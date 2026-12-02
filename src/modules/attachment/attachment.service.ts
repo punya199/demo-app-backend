@@ -215,6 +215,8 @@ export class AttachmentService {
         Key: s3key,
         // stored objects have no content type (octet-stream), so the browser would download PDFs
         ResponseContentType: wantsThumbnail ? 'image/png' : attachment.mimeType,
+        // same window as the controller's redirect, so the browser reuses the image too
+        ResponseCacheControl: 'private, max-age=240',
       }),
       { expiresIn: 5 * 60 }
     )

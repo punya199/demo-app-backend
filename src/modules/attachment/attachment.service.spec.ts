@@ -5,9 +5,13 @@ const send = jest.fn()
 jest.mock('../../utils/s3-client', () => ({
   s3Client: { send: (...args: unknown[]) => send(...args) },
 }))
-const mockSigned: { Key: string; ResponseContentType?: string }[] = []
+const mockSigned: { Key: string; ResponseContentType?: string; ResponseCacheControl?: string }[] =
+  []
 jest.mock('@aws-sdk/s3-request-presigner', () => ({
-  getSignedUrl: (_c: unknown, cmd: { input: { Key: string; ResponseContentType?: string } }) => {
+  getSignedUrl: (
+    _c: unknown,
+    cmd: { input: { Key: string; ResponseContentType?: string; ResponseCacheControl?: string } }
+  ) => {
     mockSigned.push(cmd.input)
     return Promise.resolve(`signed:${cmd.input.Key}`)
   },
@@ -119,5 +123,11 @@ describe('AttachmentService.getAttachmentFilePresignedUrl', () => {
       'image/png',
       'image/png',
     ])
+  })
+
+  it('lets the browser reuse the image for less than the signature lifetime', async () => {
+    bucket(['uploads/a.png'])
+    await make(image).getAttachmentFilePresignedUrl('1', {})
+    expect(mockSigned[0].ResponseCacheControl).toBe('private, max-age=240')
   })
 })

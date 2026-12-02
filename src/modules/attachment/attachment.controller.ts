@@ -19,6 +19,8 @@ import { AuthUser } from '../auth/auth.decorator'
 import { AttachmentService } from './attachment.service'
 import { GetAttachmentFileParamsDto } from './dto/get-attachment-file.dto'
 
+const FILE_REDIRECT_MAX_AGE_SECONDS = 240
+
 @Controller('attachments')
 export class AttachmentController {
   constructor(private readonly attachmentService: AttachmentService) {}
@@ -76,8 +78,13 @@ export class AttachmentController {
     @Query() query: GetAttachmentFileParamsDto,
     @Res() res: Response
   ) {
+    // Errors thrown below keep no-store, so a re-uploaded file shows up straight away.
+    res.setHeader('Cache-Control', 'no-store')
     const presignedUrl = await this.attachmentService.getAttachmentFilePresignedUrl(id, query)
 
+    // private: the target is a signed URL, not for shared caches. Must stay below the signature
+    // lifetime (5 min) so the browser never reuses an expired link.
+    res.setHeader('Cache-Control', `private, max-age=${FILE_REDIRECT_MAX_AGE_SECONDS}`)
     res.redirect(HttpStatus.TEMPORARY_REDIRECT, presignedUrl)
   }
 
