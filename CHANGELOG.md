@@ -1,3 +1,15 @@
+# [1.69.0](https://github.com/punya199/demo-app-backend/compare/v1.68.0...v1.69.0) (2026-12-02)
+
+
+### Fix
+
+* add missing descriptions to JWT refresh settings in app-config ([03c5d89](https://github.com/punya199/demo-app-backend/commit/03c5d8959033f97d44b302404c3477eb74579ca1))
+* bump Node to 22.23.5 (#70) ([1878c23](https://github.com/punya199/demo-app-backend/commit/1878c23a19b63f58946c2fdcd4b0d4615fbd4a18)), closes [#70](https://github.com/punya199/demo-app-backend/issues/70)
+
+### Update
+
+* prettify server startup log message (#71) ([1e38553](https://github.com/punya199/demo-app-backend/commit/1e38553ae1817b9e6e7406c4bce86e0578fa2c95)), closes [#71](https://github.com/punya199/demo-app-backend/issues/71)
+
 # [1.68.0](https://github.com/punya199/demo-app-backend/compare/v1.67.0...v1.68.0) (2026-12-02)
 
 
