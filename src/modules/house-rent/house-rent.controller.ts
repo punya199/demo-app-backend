@@ -53,6 +53,11 @@ export class HouseRentController {
     return this.houseRentService.getHouseRentUsers()
   }
 
+  @Get(':houseRentId/prev-rent-options')
+  async getPrevRentOptions(@Param('houseRentId', ParseUUIDPipe) houseRentId: string) {
+    return this.houseRentService.getPrevRentOptions(houseRentId)
+  }
+
   @Get(':houseRentId')
   async getHouseRent(@Param('houseRentId', ParseUUIDPipe) houseRentId: string) {
     return this.houseRentService.getHouseRent(houseRentId)
