@@ -65,14 +65,7 @@ export class AuthService {
     }
 
     if (!(await comparePassword(dto.password, user.password))) {
-      const failedCount = await this.updateWrongPassword(user.id)
-      if (failedCount >= 5) {
-        user.status = EnumUserStatus.BLOCKED
-        await this.userRepo.save(user)
-        throw new BadRequestException('ถูกจำกัดการเข้าถึง กรุณาติดต่อผู้ดูแลระบบ')
-      } else {
-        throw new BadRequestException('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง')
-      }
+      await this.rejectWrongPassword(user, 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง')
     }
 
     if (user.twoFactorEnabled) {
@@ -88,6 +81,34 @@ export class AuthService {
     }
 
     return { twoFactorRequired: false as const, ...(await this.issueTokens(user)) }
+  }
+
+  // Re-auth for sensitive actions (e.g. linking a Google account). Shares the login failure
+  // counter, so five wrong guesses across login and re-auth block the account.
+  async verifyUserPassword(userId: string, password: string): Promise<void> {
+    const user = await this.userRepo.findOne({
+      select: { id: true, status: true, password: true },
+      where: { id: userId },
+    })
+    if (!user) {
+      throw new BadRequestException('รหัสผ่านไม่ถูกต้อง')
+    }
+    if (!(await comparePassword(password, user.password))) {
+      await this.rejectWrongPassword(user, 'รหัสผ่านไม่ถูกต้อง')
+    }
+  }
+
+  private async rejectWrongPassword(
+    user: Pick<UserEntity, 'id' | 'status'>,
+    message: string
+  ): Promise<never> {
+    const failedCount = await this.updateWrongPassword(user.id)
+    if (failedCount >= 5) {
+      user.status = EnumUserStatus.BLOCKED
+      await this.userRepo.save(user)
+      throw new BadRequestException('ถูกจำกัดการเข้าถึง กรุณาติดต่อผู้ดูแลระบบ')
+    }
+    throw new BadRequestException(message)
   }
 
   async completeTwoFactorLogin(userId: string, code: string) {
@@ -213,7 +234,7 @@ export class AuthService {
     return this.kv.deleteByPrefix(this.getRememberDeviceKey(userId, ''))
   }
 
-  private async issueTokens(user: Pick<UserEntity, 'id' | 'username' | 'role'>) {
+  async issueTokens(user: Pick<UserEntity, 'id' | 'username' | 'role'>) {
     const payload: IAppJwtPayload = {
       sub: user.id,
       username: user.username,

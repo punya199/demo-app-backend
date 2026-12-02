@@ -37,6 +37,7 @@ import { PollOptionEntity } from '../db/entities/poll-option.entity'
 import { PollVoteEntity } from '../db/entities/poll-vote.entity'
 import { PollEntity } from '../db/entities/poll.entity'
 import { UserEntity } from '../db/entities/user.entity'
+import { UserIdentityEntity } from '../db/entities/user-identity.entity'
 import { WalletTransactionEntity } from '../db/entities/wallet-transaction.entity'
 import { WalletEntity } from '../db/entities/wallet.entity'
 import { TdBattleSessionEntity } from '../db/entities/td/td-battle-session.entity'
@@ -58,6 +59,7 @@ const isProduction = process.env.NODE_ENV === 'production' || __filename.endsWit
 
 export const entities = [
   UserEntity,
+  UserIdentityEntity,
   BillEntity,
   HouseRentEntity,
   HouseRentMemberEntity,

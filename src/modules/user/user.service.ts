@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { plainToInstance } from 'class-transformer'
 import { EntityManager, ILike, In, Not, Repository } from 'typeorm'
 import { PermissionsEntity } from '../../db/entities/permissions'
-import { UserEntity, UserRole } from '../../db/entities/user.entity'
+import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { permissionActionHelper } from '../../utils/permission-helper'
 import { comparePassword, hashPassword } from '../../utils/password-helper'
 import { ChangePasswordDto } from './dto/change-password.dto'
@@ -80,6 +80,21 @@ export class UserService {
       },
     })
     return { users }
+  }
+
+  // Active users only: inactive and blocked accounts are not waited on (an admin can relink them).
+  async countUnlinked() {
+    const active = this.userRepo
+      .createQueryBuilder('u')
+      .where('u.status = :status', { status: EnumUserStatus.ACTIVE })
+    const total = await active.getCount()
+    const unlinked = await active
+      .clone()
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.deleted_at IS NULL)'
+      )
+      .getCount()
+    return { unlinked, total }
   }
 
   async registerUser(dto: RegisterUserDto) {

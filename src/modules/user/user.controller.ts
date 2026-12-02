@@ -46,6 +46,15 @@ export class UserController {
     return this.userService.getUsers()
   }
 
+  // Declared before the ':userId' routes. The go/no-go number for turning password login off.
+  @AuthUser(UserRole.ADMIN)
+  @Get('unlinked-count')
+  getUnlinkedCount() {
+    return this.userService.countUnlinked()
+  }
+
+  // Closed to the public: only a super admin creates accounts (removed in the Google-only phase).
+  @AuthUser(UserRole.SUPER_ADMIN)
   @Post('register')
   registerUser(@Body() dto: RegisterUserDto) {
     return this.userService.registerUser(dto)
