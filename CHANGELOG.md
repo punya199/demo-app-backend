@@ -1,3 +1,10 @@
+## [1.64.1](https://github.com/punya199/demo-app-backend/compare/v1.64.0...v1.64.1) (2026-12-02)
+
+
+### Fix
+
+* redact cookies and Google id tokens from pino request logs ([dafeec9](https://github.com/punya199/demo-app-backend/commit/dafeec9ab0d1e5318931fa1ad4cd6efe00474dd3))
+
 # [1.64.0](https://github.com/punya199/demo-app-backend/compare/v1.63.0...v1.64.0) (2026-12-02)
 
 
