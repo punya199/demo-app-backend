@@ -73,8 +73,10 @@ const joiObject: IJoiObject = {
 
   JWT_SECRET: Joi.string().required().description('JWT secret'),
   JWT_EXPIRES_IN: Joi.string().required().description('JWT expires in'),
-  JWT_REFRESH_EXPIRES_IN: Joi.string().required(),
-  JWT_RENEW_REFRESH_TOKEN: Joi.boolean().required(),
+  JWT_REFRESH_EXPIRES_IN: Joi.string().required().description('JWT refresh token expires in'),
+  JWT_RENEW_REFRESH_TOKEN: Joi.boolean()
+    .required()
+    .description('Issue a new refresh token each time the access token is refreshed'),
 
   TOTP_ENCRYPTION_KEY: Joi.string()
     .length(64)
