@@ -74,6 +74,7 @@ export class AttachmentService {
           Bucket: appConfig.AWS_BUCKET_NAME,
           Key: thumbnailKey,
           Body: thumbnailBody,
+          ContentType: 'image/png',
         })
       )
     }
@@ -83,6 +84,7 @@ export class AttachmentService {
         Bucket: appConfig.AWS_BUCKET_NAME,
         Key: s3key,
         Body: body,
+        ContentType: isImage ? 'image/png' : mimeType,
       })
     )
 
@@ -185,6 +187,7 @@ export class AttachmentService {
         Bucket: appConfig.AWS_BUCKET_NAME,
         Key: thumbnailKey,
         Body: thumbnailBody,
+        ContentType: 'image/png',
       })
     )
   }
@@ -207,7 +210,12 @@ export class AttachmentService {
 
     return getSignedUrl(
       s3Client,
-      new GetObjectCommand({ Bucket: appConfig.AWS_BUCKET_NAME, Key: s3key }),
+      new GetObjectCommand({
+        Bucket: appConfig.AWS_BUCKET_NAME,
+        Key: s3key,
+        // stored objects have no content type (octet-stream), so the browser would download PDFs
+        ResponseContentType: wantsThumbnail ? 'image/png' : attachment.mimeType,
+      }),
       { expiresIn: 5 * 60 }
     )
   }
