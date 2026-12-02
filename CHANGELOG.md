@@ -1,3 +1,10 @@
+# [1.60.0](https://github.com/punya199/demo-app-backend/compare/v1.59.0...v1.60.0) (2026-12-02)
+
+
+### New
+
+* let a house rent reference a month of another house rent to view its files ([b7829fb](https://github.com/punya199/demo-app-backend/commit/b7829fb1f6f4c1d691818616263eab0bff343013))
+
 # [1.59.0](https://github.com/punya199/demo-app-backend/compare/v1.58.0...v1.59.0) (2026-11-13)
 
 
