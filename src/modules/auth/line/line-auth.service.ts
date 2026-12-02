@@ -17,7 +17,8 @@ import { KvStore } from '../../kv-store/kv-store'
 import { AuthService } from '../auth.service'
 import { LineCodeDto } from './dto/line-code.dto'
 import { LineLinkDto } from './dto/line-link.dto'
-import { verifyLineCode } from './line-verifier'
+import { LineLiffLinkDto } from './dto/line-liff-link.dto'
+import { verifyLineCode, verifyLineIdToken } from './line-verifier'
 
 const UNIQUE_VIOLATION = '23505'
 const LOGIN_ATTEMPTS_PER_MINUTE = 10
@@ -39,13 +40,22 @@ export class LineAuthService {
 
   // Public route, so the throttle is per ip (kv_store keeps it correct across replicas) and runs
   // before any call to LINE.
-  async login(dto: LineCodeDto, ip: string) {
+  login(dto: LineCodeDto, ip: string) {
+    return this.loginWith(ip, () => verifyLineCode(dto))
+  }
+
+  // LIFF: the page already holds an ID token, so there is no code to exchange.
+  loginWithIdToken(idToken: string, ip: string) {
+    return this.loginWith(ip, () => verifyLineIdToken(idToken))
+  }
+
+  private async loginWith(ip: string, verify: () => Promise<{ subject: string; email: string }>) {
     await this.assertLineEnabled()
     const attempts = await this.kv.incrementWithTtl(`line_login_attempt:${ip}`, 60_000)
     if (attempts > LOGIN_ATTEMPTS_PER_MINUTE) {
       throw new HttpException('Too many requests', HttpStatus.TOO_MANY_REQUESTS)
     }
-    const { subject, email } = await verifyLineCode(dto)
+    const { subject, email } = await verify()
     let identity = await this.findBySubject(subject)
     // A soft-deleted user comes back as a null relation.
     if (!identity?.user) {
@@ -155,7 +165,21 @@ export class LineAuthService {
     if (owner !== userId) {
       throw new BadRequestException('ลิงก์ผูกบัญชี LINE หมดอายุหรือไม่ถูกต้อง กรุณาลองใหม่')
     }
-    const { subject, email } = await verifyLineCode(dto)
+    return this.saveIdentity(userId, await verifyLineCode(dto))
+  }
+
+  // LIFF has no redirect to carry a state through, so the password travels with the ID token.
+  // Password first, as for the web link: a stolen access token alone must not attach a LINE account.
+  async linkWithIdToken(userId: string, dto: LineLiffLinkDto) {
+    await this.assertLineEnabled()
+    await this.authService.verifyUserPassword(userId, dto.password)
+    return this.saveIdentity(userId, await verifyLineIdToken(dto.idToken))
+  }
+
+  private async saveIdentity(
+    userId: string,
+    { subject, email }: { subject: string; email: string }
+  ) {
     try {
       await this.identityRepo.save(
         this.identityRepo.create({ userId, provider: EnumIdentityProvider.LINE, subject, email })

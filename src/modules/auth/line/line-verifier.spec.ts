@@ -4,7 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common'
 import appConfig from '../../../config/app-config'
-import { verifyLineCode } from './line-verifier'
+import { verifyLineCode, verifyLineIdToken } from './line-verifier'
 
 jest.mock('../../../config/app-config', () => ({
   __esModule: true,
@@ -79,4 +79,50 @@ describe('verifyLineCode', () => {
       await expect(verifyLineCode(params)).rejects.toBeInstanceOf(BadRequestException)
     }
   )
+})
+
+describe('verifyLineIdToken (LIFF)', () => {
+  const fetchMock = jest.spyOn(global, 'fetch')
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    cfg.LINE_CHANNEL_ID = 'chan-id'
+    cfg.LINE_CHANNEL_SECRET = ''
+  })
+
+  it('verifies the token for our channel with no nonce and no channel secret, and returns sub + email', async () => {
+    fetchMock.mockReturnValueOnce(reply({ sub: 'U1', email: 'A@Corp.Example' }))
+    await expect(verifyLineIdToken('idt')).resolves.toEqual({
+      subject: 'U1',
+      email: 'a@corp.example',
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://api.line.me/oauth2/v2.1/verify')
+    const body = (init?.body as URLSearchParams).toString()
+    expect(body).toContain('id_token=idt')
+    expect(body).toContain('client_id=chan-id')
+    expect(body).not.toContain('nonce')
+  })
+
+  it('answers 503 and calls nothing while the channel id is not configured', async () => {
+    cfg.LINE_CHANNEL_ID = ''
+    await expect(verifyLineIdToken('idt')).rejects.toBeInstanceOf(ServiceUnavailableException)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('maps a token LINE rejects (wrong channel or expired) to 401', async () => {
+    fetchMock.mockReturnValueOnce(reply({ error: 'invalid_request' }, false))
+    await expect(verifyLineIdToken('idt')).rejects.toBeInstanceOf(UnauthorizedException)
+  })
+
+  it('rejects a token without an email with 400', async () => {
+    fetchMock.mockReturnValueOnce(reply({ sub: 'U1' }))
+    await expect(verifyLineIdToken('idt')).rejects.toBeInstanceOf(BadRequestException)
+  })
+
+  it('rejects a response without a sub with 401', async () => {
+    fetchMock.mockReturnValueOnce(reply({ email: 'a@corp.example' }))
+    await expect(verifyLineIdToken('idt')).rejects.toBeInstanceOf(UnauthorizedException)
+  })
 })
