@@ -11,6 +11,15 @@ import { AttachmentEntity } from '../../db/entities/attachment.entity'
 import { s3Client } from '../../utils/s3-client'
 import { GetAttachmentFileParamsDto } from './dto/get-attachment-file.dto'
 
+// One thumbnail key scheme for upload and fetch: `uploads/a.jpg` -> `uploads/a-thumbnail.png`.
+export const thumbnailKeyOf = (filePath: string) =>
+  filePath.replace(/\.[^./]+$/, '') + '-thumbnail.png'
+
+const isMissingObject = (error: unknown) => {
+  const e = error as { name?: string; $metadata?: { httpStatusCode?: number } }
+  return e?.name === 'NotFound' || e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404
+}
+
 @Injectable()
 export class AttachmentService {
   constructor(
@@ -51,12 +60,13 @@ export class AttachmentService {
         })
         .toBuffer()
 
-      const thumbnailKey = path.join('uploads', onlyFileName + '-thumbnail' + originalFileExtension)
+      const thumbnailKey = thumbnailKeyOf(s3key)
       const thumbnailBody = await sharp(body)
         .resize({
           width: 100,
           height: 100,
         })
+        .png()
         .toBuffer()
 
       await s3Client.send(
@@ -144,62 +154,61 @@ export class AttachmentService {
     await this.attachmentRepository.softDelete(id)
   }
 
+  private async objectExists(key: string) {
+    try {
+      await s3Client.send(new HeadObjectCommand({ Bucket: appConfig.AWS_BUCKET_NAME, Key: key }))
+      return true
+    } catch (error) {
+      if (isMissingObject(error)) return false
+      throw error // permission/network errors are real failures, not "missing"
+    }
+  }
+
+  // Builds the thumbnail from the original the first time it is asked for.
+  private async ensureThumbnail(originalKey: string, thumbnailKey: string) {
+    if (await this.objectExists(thumbnailKey)) return
+
+    let original: Uint8Array | undefined
+    try {
+      const object = await s3Client.send(
+        new GetObjectCommand({ Bucket: appConfig.AWS_BUCKET_NAME, Key: originalKey })
+      )
+      original = await object.Body?.transformToByteArray()
+    } catch (error) {
+      if (isMissingObject(error)) throw new NotFoundException('Attachment file not found')
+      throw error
+    }
+
+    const thumbnailBody = await sharp(original).resize({ width: 100, height: 100 }).png().toBuffer()
+    await s3Client.send(
+      new PutObjectCommand({
+        Bucket: appConfig.AWS_BUCKET_NAME,
+        Key: thumbnailKey,
+        Body: thumbnailBody,
+      })
+    )
+  }
+
   async getAttachmentFilePresignedUrl(id: string, params: GetAttachmentFileParamsDto) {
     const attachment = await this.getAttachment(id)
     if (!attachment) {
       throw new NotFoundException('Attachment not found')
     }
 
-    let s3key = attachment.filePath
-    if (params.thumbnail) {
-      s3key = s3key.replace('.png', '-thumbnail.png')
+    // Only images have thumbnails; anything else (PDF) is served as the file itself.
+    const wantsThumbnail = !!params.thumbnail && attachment.mimeType.startsWith('image/')
+    const s3key = wantsThumbnail ? thumbnailKeyOf(attachment.filePath) : attachment.filePath
+
+    if (wantsThumbnail) {
+      await this.ensureThumbnail(attachment.filePath, s3key)
+    } else if (!(await this.objectExists(s3key))) {
+      throw new NotFoundException('Attachment file not found')
     }
 
-    try {
-      const head = await s3Client.send(
-        new HeadObjectCommand({
-          Bucket: appConfig.AWS_BUCKET_NAME,
-          Key: s3key,
-        })
-      )
-
-      if (!head) {
-        throw new NotFoundException('Attachment not found')
-      }
-    } catch {
-      const originFile = await s3Client.send(
-        new GetObjectCommand({
-          Bucket: appConfig.AWS_BUCKET_NAME,
-          Key: attachment.filePath,
-        })
-      )
-      const originFileBuffer = await originFile.Body?.transformToByteArray()
-
-      const thumbnailBody = await sharp(originFileBuffer)
-        .resize({
-          width: 100,
-          height: 100,
-        })
-        .toBuffer()
-
-      await s3Client.send(
-        new PutObjectCommand({
-          Bucket: appConfig.AWS_BUCKET_NAME,
-          Key: s3key,
-          Body: thumbnailBody,
-        })
-      )
-    }
-
-    const presignedUrl = await getSignedUrl(
+    return getSignedUrl(
       s3Client,
-      new GetObjectCommand({
-        Bucket: appConfig.AWS_BUCKET_NAME,
-        Key: s3key,
-      }),
+      new GetObjectCommand({ Bucket: appConfig.AWS_BUCKET_NAME, Key: s3key }),
       { expiresIn: 5 * 60 }
     )
-
-    return presignedUrl
   }
 }
