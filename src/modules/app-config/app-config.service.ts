@@ -56,9 +56,11 @@ export class AppConfigService implements OnModuleInit {
 
     // At least one sign-in method must work, or only the super-admin break-glass login is left.
     const googleUsable = next.AUTH_GOOGLE_ENABLED && !!appConfig.GOOGLE_CLIENT_ID
-    if (!next.AUTH_PASSWORD_ENABLED && !googleUsable) {
+    const lineUsable =
+      next.AUTH_LINE_ENABLED && !!appConfig.LINE_CHANNEL_ID && !!appConfig.LINE_CHANNEL_SECRET
+    if (!next.AUTH_PASSWORD_ENABLED && !googleUsable && !lineUsable) {
       throw new ConflictException(
-        'Password login can only be off while Google sign-in is enabled and GOOGLE_CLIENT_ID is configured'
+        'Password login can only be off while Google or LINE sign-in is enabled and configured'
       )
     }
 

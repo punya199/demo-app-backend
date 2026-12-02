@@ -4,7 +4,8 @@ import { UserEntity } from './user.entity'
 
 export enum EnumIdentityProvider {
   GOOGLE = 'google',
-  // LINE = 'line', // next provider: add the value + a migration (ALTER TYPE ... ADD VALUE)
+  // LINE `sub`; also the id the Messaging API pushes to when both channels share one provider.
+  LINE = 'line',
 }
 
 @Entity({ name: 'user_identities' })

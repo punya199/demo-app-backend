@@ -49,6 +49,10 @@ export const appConfig = {
   // Optional - Google sign-in is disabled (503) while GOOGLE_CLIENT_ID is empty.
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? '',
 
+  // Optional - LINE sign-in is disabled (503) while either is empty. The secret is server-only.
+  LINE_CHANNEL_ID: process.env.LINE_CHANNEL_ID ?? '',
+  LINE_CHANNEL_SECRET: process.env.LINE_CHANNEL_SECRET ?? '',
+
   // Number of reverse proxies in front of the app (0 = none). Needed so req.ip is the real client.
   TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? 0),
 }
@@ -122,6 +126,8 @@ const joiObject: IJoiObject = {
     .optional()
     .description('Reverse proxies in front'),
   GOOGLE_CLIENT_ID: Joi.string().allow('').optional().description('Google OAuth web client id'),
+  LINE_CHANNEL_ID: Joi.string().allow('').optional().description('LINE Login channel id'),
+  LINE_CHANNEL_SECRET: Joi.string().allow('').optional().description('LINE Login channel secret'),
 }
 
 export const validationSchema = Joi.object<IJoiObject>(joiObject)

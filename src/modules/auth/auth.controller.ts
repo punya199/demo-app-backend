@@ -33,6 +33,7 @@ export class AuthController {
     return {
       passwordLoginEnabled: config.AUTH_PASSWORD_ENABLED,
       googleLoginEnabled: config.AUTH_GOOGLE_ENABLED,
+      lineLoginEnabled: config.AUTH_LINE_ENABLED,
     }
   }
 

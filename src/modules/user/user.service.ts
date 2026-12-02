@@ -83,18 +83,25 @@ export class UserService {
         createdAt: 'DESC',
       },
     })
-    // Admin-only list: shows who has linked Google, with the (display-only) email.
+    // Admin-only list: shows who has linked Google or LINE, with the (display-only) email.
     const identities = await this.identityRepo.find({
-      where: { provider: EnumIdentityProvider.GOOGLE },
-      select: { userId: true, email: true },
+      where: { provider: In([EnumIdentityProvider.GOOGLE, EnumIdentityProvider.LINE]) },
+      select: { userId: true, email: true, provider: true },
     })
-    const emailByUser = new Map(identities.map(identity => [identity.userId, identity.email]))
+    const emailOf = (provider: EnumIdentityProvider) =>
+      new Map(
+        identities.filter(i => i.provider === provider).map(i => [i.userId, i.email] as const)
+      )
+    const google = emailOf(EnumIdentityProvider.GOOGLE)
+    const line = emailOf(EnumIdentityProvider.LINE)
     // assign onto the entity instances so ClassSerializerInterceptor keeps hiding @Exclude fields
     return {
       users: users.map(user =>
         Object.assign(user, {
-          googleLinked: emailByUser.has(user.id),
-          googleEmail: emailByUser.get(user.id) ?? null,
+          googleLinked: google.has(user.id),
+          googleEmail: google.get(user.id) ?? null,
+          lineLinked: line.has(user.id),
+          lineEmail: line.get(user.id) ?? null,
         })
       ),
     }

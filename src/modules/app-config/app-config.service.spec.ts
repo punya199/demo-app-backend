@@ -41,6 +41,8 @@ describe('AppConfigService', () => {
     expect(result).toEqual({
       AUTH_PASSWORD_ENABLED: false,
       AUTH_GOOGLE_ENABLED: true,
+      AUTH_LINE_ENABLED: false,
+      LINE_AUTO_CREATE_USERS: false,
       GOOGLE_AUTO_CREATE_USERS: true,
     })
     expect(repo.save).toHaveBeenCalledWith(
@@ -53,6 +55,8 @@ describe('AppConfigService', () => {
     await expect(service.update({}, 'user-1')).resolves.toEqual({
       AUTH_PASSWORD_ENABLED: false,
       AUTH_GOOGLE_ENABLED: true,
+      AUTH_LINE_ENABLED: false,
+      LINE_AUTO_CREATE_USERS: false,
       GOOGLE_AUTO_CREATE_USERS: false,
     })
   })
