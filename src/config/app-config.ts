@@ -49,6 +49,13 @@ export const appConfig = {
   // Optional - Google sign-in is disabled (503) while GOOGLE_CLIENT_ID is empty.
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? '',
 
+  // Google-only cutover switches (see docs/superpowers/plans/2026-12-02-google-only-phase2.md).
+  // false = POST /auth/login answers 403; only POST /auth/login/admin (SUPER_ADMIN) still works.
+  AUTH_PASSWORD_ENABLED: process.env.AUTH_PASSWORD_ENABLED !== 'false',
+  // true = the first Google sign-in of an unknown account creates a USER. Open signup: any
+  // verified Google account can get in, so keep it off until you accept that.
+  GOOGLE_AUTO_CREATE_USERS: process.env.GOOGLE_AUTO_CREATE_USERS === 'true',
+
   // Number of reverse proxies in front of the app (0 = none). Needed so req.ip is the real client.
   TRUST_PROXY_HOPS: Number(process.env.TRUST_PROXY_HOPS ?? 0),
 }
@@ -122,6 +129,10 @@ const joiObject: IJoiObject = {
     .optional()
     .description('Reverse proxies in front'),
   GOOGLE_CLIENT_ID: Joi.string().allow('').optional().description('Google OAuth web client id'),
+  AUTH_PASSWORD_ENABLED: Joi.boolean().default(true).description('Allow password login'),
+  GOOGLE_AUTO_CREATE_USERS: Joi.boolean()
+    .default(false)
+    .description('Create a user on first Google sign-in'),
 }
 
 export const validationSchema = Joi.object<IJoiObject>(joiObject)

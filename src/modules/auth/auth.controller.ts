@@ -1,9 +1,10 @@
-import { Body, Controller, Post, Req, Res } from '@nestjs/common'
+import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common'
 import { Request, Response } from 'express'
 import { DataSource } from 'typeorm'
 import { AppBadRequestException } from '../../utils/exception'
 import { EnumCookieKeys } from '../authentication/authentication.constant'
 import { AuthenticationService } from '../authentication/authentication.service'
+import appConfig from '../../config/app-config'
 import { LoginDto } from '../user/dto/login.dto'
 import {
   AuthUser,
@@ -23,6 +24,12 @@ export class AuthController {
     private readonly db: DataSource,
     private readonly authenticationService: AuthenticationService
   ) {}
+
+  // Public: the login screen reads this before deciding whether to show the password form.
+  @Get('config')
+  config() {
+    return { passwordLoginEnabled: appConfig.AUTH_PASSWORD_ENABLED }
+  }
 
   @Post('login')
   async azureAdSignIn(@Body() body: LoginDto, @Req() req: Request, @Res() res: Response) {
