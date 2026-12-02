@@ -1,3 +1,10 @@
+## [1.60.2](https://github.com/punya199/demo-app-backend/compare/v1.60.1...v1.60.2) (2026-12-02)
+
+
+### Fix
+
+* return 404 for missing attachment files and thumbnail images only ([3b7ae03](https://github.com/punya199/demo-app-backend/commit/3b7ae03493eeafa511c8bb8e71cb16d28a4d30e6))
+
 ## [1.60.1](https://github.com/punya199/demo-app-backend/compare/v1.60.0...v1.60.1) (2026-12-02)
 
 
