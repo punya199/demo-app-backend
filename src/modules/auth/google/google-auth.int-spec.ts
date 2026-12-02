@@ -1,6 +1,6 @@
 // Runs against a real throwaway Postgres via `yarn test:integration`.
 import { randomUUID } from 'crypto'
-import appConfig from '../../../config/app-config'
+import { AppConfigService } from '../../app-config/app-config.service'
 import dataSource from '../../../config/database.config'
 import { UserIdentityEntity } from '../../../db/entities/user-identity.entity'
 import { InMemoryKvStore } from '../../kv-store/in-memory-kv-store'
@@ -19,13 +19,15 @@ describe('GoogleAuthService auto-create (real database)', () => {
 
   beforeAll(async () => {
     await startTestDatabase()
-    appConfig.GOOGLE_AUTO_CREATE_USERS = true
     ;(verifyGoogleIdToken as jest.Mock).mockResolvedValue({ subject, email })
     service = new GoogleAuthService(
       dataSource.getRepository(UserIdentityEntity),
       { issueTokens } as unknown as AuthService,
       new InMemoryKvStore(),
-      dataSource
+      dataSource,
+      {
+        get: () => Promise.resolve({ AUTH_PASSWORD_ENABLED: true, GOOGLE_AUTO_CREATE_USERS: true }),
+      } as unknown as AppConfigService
     )
   })
 

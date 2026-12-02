@@ -10,6 +10,7 @@ import appConfig, { validationSchema } from './config/app-config'
 import { clsServiceConfig } from './config/cls-service-config'
 import { entities, subscribers } from './config/database.config'
 import { pinoConfig } from './config/pino-config'
+import { AppConfigModule } from './modules/app-config/app-config.module'
 import { AttachmentModule } from './modules/attachment/attachment.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { BillModule } from './modules/bill/bill.module'
@@ -55,6 +56,7 @@ import { WalletModule } from './modules/wallet/wallet.module'
     }),
 
     KvStoreModule,
+    AppConfigModule,
     AuthModule,
     UserModule,
     BillModule,

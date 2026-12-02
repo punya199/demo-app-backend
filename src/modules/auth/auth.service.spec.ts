@@ -6,12 +6,15 @@ import { authenticator } from 'otplib'
 import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { PermissionsEntity } from '../../db/entities/permissions'
 import appConfig from '../../config/app-config'
+import { AppConfigService } from '../app-config/app-config.service'
 import * as passwordHelper from '../../utils/password-helper'
 import { encryptTotpSecret } from '../../utils/totp-crypto'
 import { AuthenticationService } from '../authentication/authentication.service'
 import { InMemoryKvStore } from '../kv-store/in-memory-kv-store'
 import { KvStore } from '../kv-store/kv-store'
 import { AuthService } from './auth.service'
+
+const appCfg = { AUTH_PASSWORD_ENABLED: true, GOOGLE_AUTO_CREATE_USERS: false }
 
 describe('AuthService', () => {
   let service: AuthService
@@ -46,6 +49,7 @@ describe('AuthService', () => {
         { provide: getRepositoryToken(UserEntity), useValue: userRepo },
         { provide: getRepositoryToken(PermissionsEntity), useValue: {} },
         { provide: KvStore, useValue: kv },
+        { provide: AppConfigService, useValue: { get: () => Promise.resolve(appCfg) } },
         { provide: AuthenticationService, useValue: authenticationService },
         { provide: JwtService, useValue: jwtService },
       ],
@@ -561,31 +565,31 @@ describe('AuthService', () => {
     })
   })
   describe('password login switch', () => {
-    const original = appConfig.AUTH_PASSWORD_ENABLED
+    const original = appCfg.AUTH_PASSWORD_ENABLED
     const dto = { username: 'tester', password: 'correct' }
 
     beforeEach(() => {
       jest.spyOn(passwordHelper, 'comparePassword').mockResolvedValue(true)
     })
     afterEach(() => {
-      appConfig.AUTH_PASSWORD_ENABLED = original
+      appCfg.AUTH_PASSWORD_ENABLED = original
     })
 
     it('normal login 403 when disabled, before any lookup', async () => {
-      appConfig.AUTH_PASSWORD_ENABLED = false
+      appCfg.AUTH_PASSWORD_ENABLED = false
       await expect(service.login(dto)).rejects.toBeInstanceOf(ForbiddenException)
       expect(userRepo.findOne).not.toHaveBeenCalled()
     })
 
     it('admin login works for super admin when disabled', async () => {
-      appConfig.AUTH_PASSWORD_ENABLED = false
+      appCfg.AUTH_PASSWORD_ENABLED = false
       userRepo.findOne.mockResolvedValue({ ...baseUser, role: UserRole.SUPER_ADMIN })
       const result = await service.login(dto, undefined, { superAdminOnly: true })
       expect(result).toMatchObject({ twoFactorRequired: false, accessToken: 'access' })
     })
 
     it('admin login 403 for plain admin with correct password', async () => {
-      appConfig.AUTH_PASSWORD_ENABLED = false
+      appCfg.AUTH_PASSWORD_ENABLED = false
       userRepo.findOne.mockResolvedValue({ ...baseUser, role: UserRole.ADMIN })
       await expect(service.login(dto, undefined, { superAdminOnly: true })).rejects.toBeInstanceOf(
         ForbiddenException
@@ -594,7 +598,7 @@ describe('AuthService', () => {
     })
 
     it('admin route never checks the password or counts failures for a non-super-admin', async () => {
-      appConfig.AUTH_PASSWORD_ENABLED = false
+      appCfg.AUTH_PASSWORD_ENABLED = false
       userRepo.findOne.mockImplementation(() => Promise.resolve({ ...baseUser }))
       const compare = jest.spyOn(passwordHelper, 'comparePassword').mockResolvedValue(false)
       for (let i = 0; i < 6; i++) {
@@ -607,7 +611,7 @@ describe('AuthService', () => {
     })
 
     it('normal login unaffected when enabled', async () => {
-      appConfig.AUTH_PASSWORD_ENABLED = true
+      appCfg.AUTH_PASSWORD_ENABLED = true
       userRepo.findOne.mockResolvedValue({ ...baseUser })
       const result = await service.login(dto)
       expect(result).toMatchObject({ twoFactorRequired: false, accessToken: 'access' })

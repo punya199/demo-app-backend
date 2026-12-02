@@ -7,11 +7,11 @@ import { authenticator } from 'otplib'
 import * as QRCode from 'qrcode'
 import { Repository } from 'typeorm'
 import { PermissionsEntity } from '../../db/entities/permissions'
-import appConfig from '../../config/app-config'
 import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { AppBadRequestException } from '../../utils/exception'
 import { comparePassword, hashPassword } from '../../utils/password-helper'
 import { decryptTotpSecret, encryptTotpSecret } from '../../utils/totp-crypto'
+import { AppConfigService } from '../app-config/app-config.service'
 import { AuthenticationService } from '../authentication/authentication.service'
 import { KvStore } from '../kv-store/kv-store'
 import { LoginDto } from '../user/dto/login.dto'
@@ -32,11 +32,12 @@ export class AuthService {
     private readonly authenticationService: AuthenticationService,
     private readonly jwtService: JwtService,
     @InjectRepository(PermissionsEntity)
-    private permissionsRepo: Repository<PermissionsEntity>
+    private permissionsRepo: Repository<PermissionsEntity>,
+    private readonly appConfigService: AppConfigService
   ) {}
 
   async login(dto: LoginDto, rememberDeviceToken?: string, opts?: { superAdminOnly?: boolean }) {
-    if (!appConfig.AUTH_PASSWORD_ENABLED && !opts?.superAdminOnly) {
+    if (!opts?.superAdminOnly && !(await this.appConfigService.get()).AUTH_PASSWORD_ENABLED) {
       throw new ForbiddenException('ปิดการเข้าสู่ระบบด้วยรหัสผ่านแล้ว')
     }
 

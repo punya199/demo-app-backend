@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm'
 
+import { AppConfigEntity } from '../db/entities/app-config.entity'
 import { AttachmentEntity } from '../db/entities/attachment.entity'
 import { BillEntity } from '../db/entities/bill.entity'
 import { HouseRentEntity } from '../db/entities/house-rent'
@@ -60,6 +61,7 @@ const isProduction = process.env.NODE_ENV === 'production' || __filename.endsWit
 export const entities = [
   UserEntity,
   UserIdentityEntity,
+  AppConfigEntity,
   BillEntity,
   HouseRentEntity,
   HouseRentMemberEntity,
