@@ -1,3 +1,18 @@
+# [1.62.0](https://github.com/punya199/demo-app-backend/compare/v1.61.0...v1.62.0) (2026-12-02)
+
+
+### New
+
+* link and unlink a Google account for the logged-in user ([8803397](https://github.com/punya199/demo-app-backend/commit/88033974e5e58902b429e96b28e284e3aa6e6afe))
+* sign in with a linked Google account ([ac796c5](https://github.com/punya199/demo-app-backend/commit/ac796c53ac5c7558b550ab1c6c9f8f2a672bb65f))
+* verify Google ID tokens against client id and workspace domain ([4764222](https://github.com/punya199/demo-app-backend/commit/4764222bb0aac3c2012debad68e06cdabf4561c9))
+
+### Update
+
+* allow any verified Google account, drop the domain restriction ([076284d](https://github.com/punya199/demo-app-backend/commit/076284dab6cdaa85e7bf1fafd5afa06400c967ee))
+* document Google sign-in and trust proxy env vars ([0c642dc](https://github.com/punya199/demo-app-backend/commit/0c642dc047438197991a73aae9528ccdca910f72))
+* restrict user registration to super admins and add unlinked count ([9902201](https://github.com/punya199/demo-app-backend/commit/99022010a9ee784e3341a8ab826b1bc883ed582a))
+
 # [1.61.0](https://github.com/punya199/demo-app-backend/compare/v1.60.3...v1.61.0) (2026-12-02)
 
 
