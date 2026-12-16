@@ -1,3 +1,15 @@
+# [1.70.0](https://github.com/punya199/demo-app-backend/compare/v1.69.0...v1.70.0) (2026-12-16)
+
+
+### New
+
+* paginate house-rent list with optional page and limit ([2c35aa7](https://github.com/punya199/demo-app-backend/commit/2c35aa78f1e2eb0649ceb67995a507d8badd76bf))
+* super admin password reset link ([d24bead](https://github.com/punya199/demo-app-backend/commit/d24bead84a28f7fd4ad0b79f2ebede9a76e6a7ff))
+
+### Update
+
+* hash passwords with argon2id instead of bcrypt ([fd52858](https://github.com/punya199/demo-app-backend/commit/fd528584968ee67cc9f1edc2ed91cbf0b35c9f36))
+
 # [1.69.0](https://github.com/punya199/demo-app-backend/compare/v1.68.0...v1.69.0) (2026-12-02)
 
 
