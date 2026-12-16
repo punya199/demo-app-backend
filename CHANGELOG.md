@@ -1,3 +1,10 @@
+# [1.71.0](https://github.com/punya199/demo-app-backend/compare/v1.70.1...v1.71.0) (2026-12-16)
+
+
+### New
+
+* save the ledger profit ratio and stop ledger writes from clobbering each other ([cdeec88](https://github.com/punya199/demo-app-backend/commit/cdeec8838d3ffb10623978273d4680748f3a315b))
+
 ## [1.70.1](https://github.com/punya199/demo-app-backend/compare/v1.70.0...v1.70.1) (2026-12-16)
 
 
