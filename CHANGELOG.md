@@ -1,3 +1,10 @@
+## [1.70.1](https://github.com/punya199/demo-app-backend/compare/v1.70.0...v1.70.1) (2026-12-16)
+
+
+### Fix
+
+* require auth on previously public bill, house-rent, permission and user read routes ([85aac7a](https://github.com/punya199/demo-app-backend/commit/85aac7af7cb9d1500163a22fed9559ededa8877a))
+
 # [1.70.0](https://github.com/punya199/demo-app-backend/compare/v1.69.0...v1.70.0) (2026-12-16)
 
 
