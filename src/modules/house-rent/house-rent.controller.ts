@@ -49,31 +49,55 @@ export class HouseRentController {
     })
   }
 
+  @AuthUserPermission({
+    featureName: EnumPermissionFeatureName.HOUSE_RENT,
+    action: { canRead: true },
+  })
   @Get('overview')
   async getHouseRentOverview() {
     return this.houseRentService.getHouseRentOverview()
   }
 
+  @AuthUserPermission({
+    featureName: EnumPermissionFeatureName.HOUSE_RENT,
+    action: { canRead: true },
+  })
   @Get('users/:userId')
   async getHouseRentUser(@Param('userId', ParseUUIDPipe) userId: string) {
     return this.houseRentService.getHouseRentUser(userId)
   }
 
+  @AuthUserPermission({
+    featureName: EnumPermissionFeatureName.HOUSE_RENT,
+    action: { canRead: true },
+  })
   @Get('users')
   async getHouseRentUsers() {
     return this.houseRentService.getHouseRentUsers()
   }
 
+  @AuthUserPermission({
+    featureName: EnumPermissionFeatureName.HOUSE_RENT,
+    action: { canRead: true },
+  })
   @Get(':houseRentId/prev-rent-options')
   async getPrevRentOptions(@Param('houseRentId', ParseUUIDPipe) houseRentId: string) {
     return this.houseRentService.getPrevRentOptions(houseRentId)
   }
 
+  @AuthUserPermission({
+    featureName: EnumPermissionFeatureName.HOUSE_RENT,
+    action: { canRead: true },
+  })
   @Get(':houseRentId')
   async getHouseRent(@Param('houseRentId', ParseUUIDPipe) houseRentId: string) {
     return this.houseRentService.getHouseRent(houseRentId)
   }
 
+  @AuthUserPermission({
+    featureName: EnumPermissionFeatureName.HOUSE_RENT,
+    action: { canRead: true },
+  })
   @Get()
   async getHouseRents(@Query() query: GetHouseRentsQueryDto) {
     return this.houseRentService.getHouseRents(query)

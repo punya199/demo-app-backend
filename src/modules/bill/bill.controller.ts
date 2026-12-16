@@ -15,11 +15,13 @@ export class BillController {
     return this.billService.saveBill(dto)
   }
 
+  @AuthUser()
   @Get(':billId')
   getBill(@Param('billId', ParseUUIDPipe) billId: string) {
     return this.billService.getBill(billId)
   }
 
+  @AuthUser()
   @Get()
   getBills() {
     return this.billService.getBills()
