@@ -65,6 +65,11 @@ export class AuthenticationService {
     this.clearCookie(res)
   }
 
+  /** Logs the user out everywhere: both strategies reject a token whose stored key is gone. */
+  revokeAllTokens(userId: string) {
+    return this.kv.deleteByPrefix(`login_token:${userId}:`)
+  }
+
   getStoredToken(userId: string, jti: string, type: EnumCookieKeys) {
     return this.kv.get(this.getTokenKey(userId, jti, type))
   }
