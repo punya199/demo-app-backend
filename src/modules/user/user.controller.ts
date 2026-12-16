@@ -1,5 +1,15 @@
 // user.controller.ts
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { EnumPermissionFeatureName } from '../../db/entities/permissions'
 import { UserRole } from '../../db/entities/user.entity'
@@ -9,13 +19,16 @@ import { ChangePasswordDto } from './dto/change-password.dto'
 import { EditRoleUserDto } from './dto/edit-role-user'
 import { EditUserPermissionsDto } from './dto/edit-user-permissions.dto'
 import { GetUserOptionsParamsDto } from './dto/get-user-options.dto'
+import { ResetPasswordDto } from './dto/reset-password.dto'
 import { UpdateNicknameDto } from './dto/update-nickname.dto'
+import { PasswordResetService } from './password-reset.service'
 import { UserService } from './user.service'
 
 @Controller('users')
 export class UserController {
   constructor(
     private readonly userService: UserService,
+    private readonly passwordResetService: PasswordResetService,
     private readonly dataSource: DataSource
   ) {}
 
@@ -75,6 +88,21 @@ export class UserController {
   @Put(':userId')
   editUser(@Param('userId', ParseUUIDPipe) userId: string, @Body() dto: EditRoleUserDto) {
     return this.userService.editRoleUser(userId, dto)
+  }
+
+  @AuthUser(UserRole.SUPER_ADMIN)
+  @Post(':userId/password-reset-link')
+  createPasswordResetLink(
+    @ReqUser() user: IAppJwtPayload,
+    @Param('userId', ParseUUIDPipe) userId: string
+  ) {
+    return this.passwordResetService.createLink(user['user-id'], userId)
+  }
+
+  // Public on purpose: the single-use token in the body is the only credential.
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.passwordResetService.resetPassword(dto.token, dto.newPassword)
   }
 
   @Get(':userId/permissions')
