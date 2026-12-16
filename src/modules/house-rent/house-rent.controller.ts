@@ -1,9 +1,20 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { EnumPermissionFeatureName } from '../../db/entities/permissions'
 import { AuthUserPermission } from '../auth/auth.decorator'
 import { CreateHouseRentBodyDto } from './dto/create-house-rent.dto'
 import { EditHouseRentBodyDto } from './dto/edit-house-rent.dto'
+import { GetHouseRentsQueryDto } from './dto/get-house-rents-query.dto'
 import { HouseRentService } from './house-rent.service'
 
 @Controller('house-rents')
@@ -64,8 +75,8 @@ export class HouseRentController {
   }
 
   @Get()
-  async getHouseRents() {
-    return this.houseRentService.getHouseRents()
+  async getHouseRents(@Query() query: GetHouseRentsQueryDto) {
+    return this.houseRentService.getHouseRents(query)
   }
 
   @AuthUserPermission({

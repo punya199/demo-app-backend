@@ -193,7 +193,7 @@ export class HouseRentService {
     }
   }
 
-  async getHouseRents() {
+  async getHouseRents({ page = 1, limit }: { page?: number; limit?: number } = {}) {
     const houseRents = await this.houseRentRepository.find({
       select: {
         id: true,
@@ -219,14 +219,17 @@ export class HouseRentService {
         rents: true,
         members: true,
       },
+      // `id` tiebreak keeps page boundaries stable when createdAt collides.
       order: {
         createdAt: 'DESC',
+        id: 'DESC',
       },
+      // Fetch one extra row to learn whether another page exists.
+      ...(limit ? { skip: (page - 1) * limit, take: limit + 1 } : {}),
     })
 
-    return {
-      houseRents,
-    }
+    if (!limit) return { houseRents }
+    return { houseRents: houseRents.slice(0, limit), hasMore: houseRents.length > limit }
   }
 
   async getHouseRentUsers() {
