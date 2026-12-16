@@ -244,7 +244,7 @@ describe('GoogleAuthService link / unlink / status', () => {
           role: UserRole.USER,
           status: EnumUserStatus.ACTIVE,
         })
-        expect(created.password).toMatch(/^\$2[aby]\$/)
+        expect(created.password).toMatch(/^\$argon2id\$/)
       })
 
       it.each([EnumUserStatus.ACTIVE, EnumUserStatus.INACTIVE, EnumUserStatus.BLOCKED])(

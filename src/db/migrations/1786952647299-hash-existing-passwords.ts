@@ -1,9 +1,8 @@
 import { MigrationInterface, QueryRunner } from 'typeorm'
-import * as bcrypt from 'bcrypt'
+import { hash } from '@node-rs/argon2'
 
-const SALT_ROUNDS = 10
-// bcrypt hashes always look like $2a$10$..., $2b$10$..., or $2y$10$...
-const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$/
+// Already-hashed values: bcrypt ($2a$10$..., $2b$10$..., $2y$10$...) from before argon2, or argon2id.
+const HASHED_PATTERN = /^\$(2[aby]\$\d{2}|argon2id)\$/
 
 export class HashExistingPasswords1786952647299 implements MigrationInterface {
   name = 'HashExistingPasswords1786952647299'
@@ -14,9 +13,9 @@ export class HashExistingPasswords1786952647299 implements MigrationInterface {
     )
 
     for (const user of users) {
-      if (BCRYPT_HASH_PATTERN.test(user.password)) continue
+      if (HASHED_PATTERN.test(user.password)) continue
 
-      const hashed = await bcrypt.hash(user.password, SALT_ROUNDS)
+      const hashed = await hash(user.password)
       await queryRunner.query(`UPDATE "users" SET password = $1 WHERE id = $2`, [hashed, user.id])
     }
   }

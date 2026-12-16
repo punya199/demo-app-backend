@@ -67,7 +67,7 @@ describe('AuthService', () => {
     jest.restoreAllMocks()
   })
 
-  // Real Date.now() under control; bcrypt/promises still need real nextTick/setImmediate.
+  // Real Date.now() under control; argon2/promises still need real nextTick/setImmediate.
   const useFakeClock = () => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
 
   // findOne/save backed by one stored user, so consumed backup codes persist across calls.
@@ -112,6 +112,24 @@ describe('AuthService', () => {
     await expect(service.login({ username: 'tester', password: 'wrong' })).rejects.toThrow(
       BadRequestException
     )
+    expect(userRepo.save).not.toHaveBeenCalled()
+  })
+
+  it('asks for a password reset on a legacy bcrypt hash without counting a failed attempt', async () => {
+    userRepo.findOne.mockImplementation(() =>
+      Promise.resolve({
+        ...baseUser,
+        password: '$2b$10$legacyhashlegacyhashlegacyhashlegacyhashlegacyhash',
+      })
+    )
+    const compareSpy = jest.spyOn(passwordHelper, 'comparePassword')
+
+    for (let i = 0; i < 6; i++) {
+      await expect(service.login({ username: 'tester', password: 'old-password' })).rejects.toThrow(
+        'ติดต่อผู้ดูแลระบบเพื่อขอลิงก์ตั้งรหัสผ่านใหม่'
+      )
+    }
+    expect(compareSpy).not.toHaveBeenCalled()
     expect(userRepo.save).not.toHaveBeenCalled()
   })
 
