@@ -10,6 +10,7 @@ export interface LedgerEntry {
   outCash: number
   outBank: number
   note: string
+  rev?: string // set by getLedger only, see ledger-row-rev.ts
 }
 
 export interface LedgerRound {
@@ -26,12 +27,14 @@ export interface LedgerWithdrawal {
   bank: number
   cash: number
   note: string
+  rev?: string // set by getLedger only, see ledger-row-rev.ts
 }
 
 export interface LedgerWage {
   row: number
   date: string
   amount: number
+  rev?: string
 }
 
 export interface LedgerOpening {
@@ -50,4 +53,5 @@ export interface LedgerData {
   withdrawals: LedgerWithdrawal[]
   wages: LedgerWage[]
   items: string[]
+  ratio: number // น้าปุ้ม's share in percent
 }

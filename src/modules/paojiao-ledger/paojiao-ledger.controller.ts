@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common'
 import { AuthUserWithUsername } from '../auth/auth.decorator'
 import { AddLedgerEntryDto } from './dto/add-ledger-entry.dto'
@@ -18,6 +19,7 @@ import { EditLedgerEntryDto } from './dto/edit-ledger-entry.dto'
 import { EditLedgerItemDto } from './dto/edit-ledger-item.dto'
 import { EditLedgerWageDto } from './dto/edit-ledger-wage.dto'
 import { EditLedgerWithdrawalDto } from './dto/edit-ledger-withdrawal.dto'
+import { SetLedgerRatioDto } from './dto/set-ledger-ratio.dto'
 import { LedgerPerson } from './paojiao-ledger.interface'
 import { PaojiaoLedgerService } from './paojiao-ledger.service'
 
@@ -43,14 +45,18 @@ export class PaojiaoLedgerController {
 
   @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)
   @Put('entries/:row')
-  editEntry(@Param('row', ParseIntPipe) row: number, @Body() dto: EditLedgerEntryDto) {
-    return this.paojiaoLedgerService.editEntry(row, dto)
+  editEntry(
+    @Param('row', ParseIntPipe) row: number,
+    @Body() dto: EditLedgerEntryDto,
+    @Query('rev') rev?: string
+  ) {
+    return this.paojiaoLedgerService.editEntry(row, dto, rev)
   }
 
   @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)
   @Delete('entries/:row')
-  deleteEntry(@Param('row', ParseIntPipe) row: number) {
-    return this.paojiaoLedgerService.deleteEntry(row)
+  deleteEntry(@Param('row', ParseIntPipe) row: number, @Query('rev') rev?: string) {
+    return this.paojiaoLedgerService.deleteEntry(row, rev)
   }
 
   @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)
@@ -61,14 +67,18 @@ export class PaojiaoLedgerController {
 
   @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)
   @Put('wages/:row')
-  editWage(@Param('row', ParseIntPipe) row: number, @Body() dto: EditLedgerWageDto) {
-    return this.paojiaoLedgerService.editWage(row, dto)
+  editWage(
+    @Param('row', ParseIntPipe) row: number,
+    @Body() dto: EditLedgerWageDto,
+    @Query('rev') rev?: string
+  ) {
+    return this.paojiaoLedgerService.editWage(row, dto, rev)
   }
 
   @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)
   @Delete('wages/:row')
-  deleteWage(@Param('row', ParseIntPipe) row: number) {
-    return this.paojiaoLedgerService.deleteWage(row)
+  deleteWage(@Param('row', ParseIntPipe) row: number, @Query('rev') rev?: string) {
+    return this.paojiaoLedgerService.deleteWage(row, rev)
   }
 
   @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)
@@ -84,15 +94,26 @@ export class PaojiaoLedgerController {
   editWithdrawal(
     @Param('who') who: string,
     @Param('row', ParseIntPipe) row: number,
-    @Body() dto: EditLedgerWithdrawalDto
+    @Body() dto: EditLedgerWithdrawalDto,
+    @Query('rev') rev?: string
   ) {
-    return this.paojiaoLedgerService.editWithdrawal(who as LedgerPerson, row, dto)
+    return this.paojiaoLedgerService.editWithdrawal(who as LedgerPerson, row, dto, rev)
   }
 
   @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)
   @Delete('withdrawals/:who/:row')
-  deleteWithdrawal(@Param('who') who: string, @Param('row', ParseIntPipe) row: number) {
-    return this.paojiaoLedgerService.deleteWithdrawal(who as LedgerPerson, row)
+  deleteWithdrawal(
+    @Param('who') who: string,
+    @Param('row', ParseIntPipe) row: number,
+    @Query('rev') rev?: string
+  ) {
+    return this.paojiaoLedgerService.deleteWithdrawal(who as LedgerPerson, row, rev)
+  }
+
+  @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)
+  @Put('ratio')
+  setRatio(@Body() dto: SetLedgerRatioDto) {
+    return this.paojiaoLedgerService.setRatio(dto.ratio)
   }
 
   @AuthUserWithUsername(LEDGER_ALLOWED_USERNAMES)

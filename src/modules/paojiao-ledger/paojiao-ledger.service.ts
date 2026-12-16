@@ -7,9 +7,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
+import { randomUUID } from 'crypto'
 import { Repository } from 'typeorm'
 import appConfig from '../../config/app-config'
 import { LedgerItemEntity } from '../../db/entities/ledger-item.entity'
+import { KvStore } from '../kv-store/kv-store'
 import { AddLedgerEntryDto } from './dto/add-ledger-entry.dto'
 import { AddLedgerItemDto } from './dto/add-ledger-item.dto'
 import { AddLedgerWageDto } from './dto/add-ledger-wage.dto'
@@ -19,6 +21,7 @@ import { EditLedgerItemDto } from './dto/edit-ledger-item.dto'
 import { EditLedgerWageDto } from './dto/edit-ledger-wage.dto'
 import { EditLedgerWithdrawalDto } from './dto/edit-ledger-withdrawal.dto'
 import { getSheetsClient, isGoogleSheetsConfigured } from './google-sheets-client'
+import { ledgerRowRev } from './ledger-row-rev'
 import {
   computeDateReorder,
   deriveRounds,
@@ -63,6 +66,29 @@ const MANUAL_OPENING = {
 // hidden in the UI).
 const PROTECTED_ITEM_NAMES = new Set(['ขาย น้ำมัน', 'ขาย กาก', 'ค่าแรง'])
 
+const RATIO_KEY = 'paojiao-ledger:share-ratio'
+const DEFAULT_RATIO = 50
+// kv_store rows need an expiry; this one is a setting, not login state, so it just gets a long one.
+const RATIO_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000
+
+const LOCK_KEY = 'paojiao-ledger:sheet-lock'
+const LOCK_TTL_MS = 60_000 // frees the lock if the instance holding it dies mid-write
+const LOCK_WAIT_MS = 20_000
+const LOCK_POLL_MS = 150
+
+// Every write reads the sheet, works out a row number, then writes to it. Two of those running at
+// once can pick the same row and silently overwrite each other, so they take turns.
+function WithSheetLock<A extends unknown[], R>(
+  _target: object,
+  _key: string,
+  descriptor: TypedPropertyDescriptor<(...args: A) => Promise<R>>
+): void {
+  const original = descriptor.value!
+  descriptor.value = function (this: PaojiaoLedgerService, ...args: A) {
+    return this.runWithSheetLock(() => original.apply(this, args) as Promise<R>)
+  }
+}
+
 // Shared by add/edit/delete - matches both AddLedgerEntryDto/EditLedgerEntryDto and LedgerEntry
 // (the latter's numbers are always present, which still satisfies this optional-number shape).
 function entryRowValues(entry: {
@@ -91,8 +117,53 @@ export class PaojiaoLedgerService {
 
   constructor(
     @InjectRepository(LedgerItemEntity)
-    private readonly ledgerItemRepo: Repository<LedgerItemEntity>
+    private readonly ledgerItemRepo: Repository<LedgerItemEntity>,
+    private readonly kv: KvStore
   ) {}
+
+  // The lock lives in Postgres, not in memory, because the app can run as several instances.
+  async runWithSheetLock<T>(write: () => Promise<T>): Promise<T> {
+    const token = randomUUID()
+    const deadline = Date.now() + LOCK_WAIT_MS
+    while (!(await this.kv.setIfAbsent(LOCK_KEY, token, LOCK_TTL_MS))) {
+      if (Date.now() >= deadline) {
+        throw new ConflictException('มีการบันทึกอื่นกำลังทำอยู่ กรุณาลองใหม่อีกครั้ง')
+      }
+      await new Promise(resolve => setTimeout(resolve, LOCK_POLL_MS))
+    }
+    try {
+      return await write()
+    } finally {
+      // Only release our own lock - if this write outlived the TTL someone else may hold it now.
+      if ((await this.kv.get(LOCK_KEY)) === token) await this.kv.del(LOCK_KEY)
+    }
+  }
+
+  private async getRatio(): Promise<number> {
+    const saved = await this.kv.get(RATIO_KEY)
+    return saved === null ? DEFAULT_RATIO : Number(saved)
+  }
+
+  async setRatio(ratio: number): Promise<void> {
+    await this.kv.set(RATIO_KEY, String(ratio), RATIO_TTL_MS)
+  }
+
+  // `rev` is optional so a page loaded before this check existed keeps working.
+  private requireRow<T extends { row: number }>(
+    records: T[],
+    row: number,
+    rev: string | undefined,
+    notFoundMessage: string
+  ): T {
+    const target = records.find(r => r.row === row)
+    if (rev !== undefined && (!target || ledgerRowRev(target) !== rev)) {
+      throw new ConflictException(
+        'รายการนี้ถูกแก้ไขหรือย้ายไปแล้วจากที่อื่น โหลดข้อมูลล่าสุดให้แล้ว กรุณาลองใหม่อีกครั้ง'
+      )
+    }
+    if (!target) throw new NotFoundException(notFoundMessage)
+    return target
+  }
 
   // No more silent fallback to hardcoded demo data on a failed Sheets read - that used to mask
   // real connection problems (wrong spreadsheet ID, wrong tab name, missing env vars) behind a
@@ -101,10 +172,18 @@ export class PaojiaoLedgerService {
   // as an actual error (PaojiaoLedgerShell already has a "โหลดข้อมูลไม่สำเร็จ" state for exactly this).
   async getLedger(): Promise<LedgerData> {
     this.assertGoogleSheetsConfigured()
-    const items = await this.getItemNames()
+    const [items, ratio] = await Promise.all([this.getItemNames(), this.getRatio()])
     try {
       const data = await this.readFromSheets()
-      return { ...data, items }
+      const withRev = <T extends object>(record: T) => ({ ...record, rev: ledgerRowRev(record) })
+      return {
+        ...data,
+        items,
+        ratio,
+        entries: data.entries.map(withRev),
+        withdrawals: data.withdrawals.map(withRev),
+        wages: data.wages.map(withRev),
+      }
     } catch (error) {
       this.logger.error('Failed to read paojiao-ledger from Google Sheets', error)
       throw error
@@ -144,6 +223,7 @@ export class PaojiaoLedgerService {
   // Also retroactively relabels every past entry in the live sheet that used the old name (see
   // syncItemRename) - the point of renaming a category is that old entries should read the new
   // name too, not just future ones.
+  @WithSheetLock
   async renameItem(id: string, dto: EditLedgerItemDto): Promise<{ id: string; name: string }> {
     const existing = await this.ledgerItemRepo.findOneBy({ id })
     if (!existing) {
@@ -200,6 +280,7 @@ export class PaojiaoLedgerService {
   // desyncing every round/withdrawal/entry below it. Verified this the hard way against a test
   // copy of the real spreadsheet before it was caught. A targeted update to one exact row/column
   // range cannot shift anything else.
+  @WithSheetLock
   async addEntry(dto: AddLedgerEntryDto): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
@@ -224,7 +305,8 @@ export class PaojiaoLedgerService {
   // including for entries already inside a closed round: round profit is derived fresh from
   // entries on every read (see deriveRounds in ledger-sheet-parser.ts), so an edited amount is
   // picked up automatically without touching anything else.
-  async editEntry(row: number, dto: EditLedgerEntryDto): Promise<void> {
+  @WithSheetLock
+  async editEntry(row: number, dto: EditLedgerEntryDto, rev?: string): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
     const spreadsheetId = appConfig.GOOGLE_SHEETS_SPREADSHEET_ID
@@ -232,14 +314,23 @@ export class PaojiaoLedgerService {
     // what was actually replaced - if a mystery change ever turns up later (e.g. a date that
     // nobody remembers editing), this before/after trail is what makes it possible to tell
     // whether it was this call's own doing or something else entirely.
-    const before = await sheets.spreadsheets.values.get({
-      spreadsheetId,
-      range: `'${LIVE_SHEET_NAME}'!A${row}:G${row}`,
-      valueRenderOption: 'UNFORMATTED_VALUE',
-    })
+    const grid = await this.fetchLiveGrid(sheets, spreadsheetId)
+    const entries = parseEntries(grid)
+    this.requireRow(entries, row, rev, `No entry found at row ${row}`)
+    // Same-day rows typed by hand leave the date blank and inherit it from the row above, so
+    // re-dating this row would silently re-date them too - pin the next row's own date first.
+    const next = entries.find(e => e.row === row + 1)
+    if (next && (grid[row]?.[0] ?? '') === '') {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range: `'${LIVE_SHEET_NAME}'!A${next.row}:A${next.row}`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [[isoDateToExcelSerial(next.date)]] },
+      })
+    }
     this.logSheetWrite('editEntry', {
       row,
-      before: before.data.values?.[0] ?? null,
+      before: grid[row - 1]?.slice(0, 7) ?? null,
       after: entryRowValues(dto),
     })
     await sheets.spreadsheets.values.update({
@@ -291,7 +382,8 @@ export class PaojiaoLedgerService {
   // settlements the user has already acted on (profit taken, shares split) - shifting them is a
   // correctness risk even though round profit is derived fresh each read, so only entries after
   // the last closed round (row > lastRoundRow) can be deleted safely.
-  async deleteEntry(row: number): Promise<void> {
+  @WithSheetLock
+  async deleteEntry(row: number, rev?: string): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
     const spreadsheetId = appConfig.GOOGLE_SHEETS_SPREADSHEET_ID
@@ -299,10 +391,7 @@ export class PaojiaoLedgerService {
     const entries = parseEntries(grid)
     const { lastRoundRow } = parseRounds(grid)
 
-    const target = entries.find(e => e.row === row)
-    if (!target) {
-      throw new NotFoundException(`No entry found at row ${row}`)
-    }
+    this.requireRow(entries, row, rev, `No entry found at row ${row}`)
     if (row <= lastRoundRow) {
       throw new BadRequestException(
         `Row ${row} is inside an already-closed round (rows up to ${lastRoundRow}) - deleting it would desync that round's profit total. Only entries after the last closed round can be deleted.`
@@ -327,6 +416,7 @@ export class PaojiaoLedgerService {
     await this.syncRoundColumn(sheets, spreadsheetId)
   }
 
+  @WithSheetLock
   async addWage(dto: AddLedgerWageDto): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
@@ -345,14 +435,13 @@ export class PaojiaoLedgerService {
   // changes, so this is always safe. No repositioning needed: unlike the entries table, the wage
   // table's row order is just entry order (pre-filled dates ahead of time), not something that
   // gets re-sorted after an edit.
-  async editWage(row: number, dto: EditLedgerWageDto): Promise<void> {
+  @WithSheetLock
+  async editWage(row: number, dto: EditLedgerWageDto, rev?: string): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
     const spreadsheetId = appConfig.GOOGLE_SHEETS_SPREADSHEET_ID
     const wages = parseWages(await this.fetchLiveGrid(sheets, spreadsheetId))
-    if (!wages.some(w => w.row === row)) {
-      throw new NotFoundException(`No wage found at row ${row}`)
-    }
+    this.requireRow(wages, row, rev, `No wage found at row ${row}`)
     this.logSheetWrite('editWage', { row, after: [isoDateToExcelSerial(dto.date), dto.amount] })
     await sheets.spreadsheets.values.update({
       spreadsheetId,
@@ -368,15 +457,13 @@ export class PaojiaoLedgerService {
   // end-of-data signal parseWages stops at; each shifted row keeps its own recorded date, so the
   // pre-filled-calendar convenience the (now unused) rows below it had is simply lost, same as it
   // already is for every row past real data.
-  async deleteWage(row: number): Promise<void> {
+  @WithSheetLock
+  async deleteWage(row: number, rev?: string): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
     const spreadsheetId = appConfig.GOOGLE_SHEETS_SPREADSHEET_ID
     const wages = parseWages(await this.fetchLiveGrid(sheets, spreadsheetId))
-    const target = wages.find(w => w.row === row)
-    if (!target) {
-      throw new NotFoundException(`No wage found at row ${row}`)
-    }
+    this.requireRow(wages, row, rev, `No wage found at row ${row}`)
 
     const lastRow = wages[wages.length - 1].row
     const following = wages.filter(w => w.row > row)
@@ -400,6 +487,7 @@ export class PaojiaoLedgerService {
   // existing row for that person, not TABLE_START_ROW + count - parseWithdrawalTable now skips
   // (rather than stops at) blank rows, so a gap from a manually-cleared row must not make this
   // undercount and write into an already-blank slot that sits before real, later rows.
+  @WithSheetLock
   async addWithdrawal(dto: AddLedgerWithdrawalDto): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
@@ -434,10 +522,12 @@ export class PaojiaoLedgerService {
   // In-place update of one row's values within that person's own column block - same shape as
   // editEntry/editWage. Row number and column block never change (who isn't editable - it's a
   // path param, not part of the body), so this is always safe.
+  @WithSheetLock
   async editWithdrawal(
     who: LedgerPerson,
     row: number,
-    dto: EditLedgerWithdrawalDto
+    dto: EditLedgerWithdrawalDto,
+    rev?: string
   ): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
@@ -445,9 +535,7 @@ export class PaojiaoLedgerService {
     const withdrawals = parseWithdrawals(await this.fetchLiveGrid(sheets, spreadsheetId)).filter(
       w => w.who === who
     )
-    if (!withdrawals.some(w => w.row === row)) {
-      throw new NotFoundException(`No withdrawal found for ${who} at row ${row}`)
-    }
+    this.requireRow(withdrawals, row, rev, `No withdrawal found for ${who} at row ${row}`)
     const columns = who === 'น้าปุ้ม' ? 'M:P' : 'Q:T'
     const [fromCol, toCol] = columns.split(':')
     const values = [
@@ -468,17 +556,15 @@ export class PaojiaoLedgerService {
   // Deleting shifts every later withdrawal for the SAME person up by one row, then blanks the
   // last row - same shift-up approach as deleteEntry, but scoped to just that one person's own
   // column block so it never touches the other person's withdrawal history.
-  async deleteWithdrawal(who: LedgerPerson, row: number): Promise<void> {
+  @WithSheetLock
+  async deleteWithdrawal(who: LedgerPerson, row: number, rev?: string): Promise<void> {
     this.assertGoogleSheetsConfigured()
     const sheets = getSheetsClient()
     const spreadsheetId = appConfig.GOOGLE_SHEETS_SPREADSHEET_ID
     const withdrawals = parseWithdrawals(await this.fetchLiveGrid(sheets, spreadsheetId)).filter(
       w => w.who === who
     )
-    const target = withdrawals.find(w => w.row === row)
-    if (!target) {
-      throw new NotFoundException(`No withdrawal found for ${who} at row ${row}`)
-    }
+    this.requireRow(withdrawals, row, rev, `No withdrawal found for ${who} at row ${row}`)
 
     const toValues = (w: { date: string; bank: number; cash: number; note: string }) => [
       isoDateToExcelSerial(w.date),
@@ -713,6 +799,7 @@ export class PaojiaoLedgerService {
       withdrawals,
       wages,
       items: [], // placeholder - getLedger() always overwrites this with the DB-backed list
+      ratio: DEFAULT_RATIO, // placeholder, same as items
     }
   }
 
@@ -724,12 +811,10 @@ export class PaojiaoLedgerService {
     }
   }
 
-  // No locking or staleness check guards the sheet writes above (read-fresh -> compute -> write,
-  // with no version check in between) - fine for how this app is actually used (normally one
-  // person at a time), but it does mean two edits landing close enough together could still have
-  // one silently overwrite the other with stale data. This is the audit trail for that case: if a
-  // value ever turns up changed with nobody able to account for why, these before/after log lines
-  // are what let it be traced back to which write did it, rather than staying a mystery.
+  // Writes through this app take turns (WithSheetLock) and refuse stale rows (requireRow), but
+  // nothing stops someone typing in the spreadsheet itself at the same moment. This is the audit
+  // trail for that case: if a value ever turns up changed with nobody able to account for why,
+  // these before/after log lines let it be traced back to which write did it.
   private logSheetWrite(op: string, details: Record<string, unknown>): void {
     this.logger.log(`[sheet-write] ${op} ${JSON.stringify(details)}`)
   }
