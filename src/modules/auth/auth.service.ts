@@ -9,7 +9,7 @@ import { Repository } from 'typeorm'
 import { PermissionsEntity } from '../../db/entities/permissions'
 import { EnumUserStatus, UserEntity, UserRole } from '../../db/entities/user.entity'
 import { AppBadRequestException } from '../../utils/exception'
-import { comparePassword, hashPassword } from '../../utils/password-helper'
+import { comparePassword, hashPassword, isLegacyBcryptHash } from '../../utils/password-helper'
 import { decryptTotpSecret, encryptTotpSecret } from '../../utils/totp-crypto'
 import { AppConfigService } from '../app-config/app-config.service'
 import { AuthenticationService } from '../authentication/authentication.service'
@@ -76,6 +76,7 @@ export class AuthService {
       throw new BadRequestException('บัญชีนี้ถูกระงับการใช้งาน')
     }
 
+    this.assertPasswordNotLegacy(user.password)
     if (!(await comparePassword(dto.password, user.password))) {
       await this.rejectWrongPassword(user, 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง')
     }
@@ -105,8 +106,18 @@ export class AuthService {
     if (!user) {
       throw new BadRequestException('รหัสผ่านไม่ถูกต้อง')
     }
+    this.assertPasswordNotLegacy(user.password)
     if (!(await comparePassword(password, user.password))) {
       await this.rejectWrongPassword(user, 'รหัสผ่านไม่ถูกต้อง')
+    }
+  }
+
+  // Not a wrong guess, so it must not feed the 5-strike block: the user just needs a reset link.
+  private assertPasswordNotLegacy(storedHash: string) {
+    if (isLegacyBcryptHash(storedHash)) {
+      throw new BadRequestException(
+        'ระบบเปลี่ยนวิธีเก็บรหัสผ่านแล้ว กรุณาติดต่อผู้ดูแลระบบเพื่อขอลิงก์ตั้งรหัสผ่านใหม่'
+      )
     }
   }
 

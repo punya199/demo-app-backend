@@ -5,9 +5,9 @@ export class ResetPasswordDto {
   @IsNotEmpty()
   token: string
 
-  // bcrypt silently ignores bytes past 72, so cap it instead of accepting a longer password it won't honour.
+  // Upper bound so nobody can make the server hash megabytes of input.
   @IsString()
   @MinLength(6)
-  @MaxLength(72)
+  @MaxLength(128)
   newPassword: string
 }
