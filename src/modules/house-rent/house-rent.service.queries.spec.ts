@@ -143,6 +143,21 @@ describe('HouseRentService simple queries', () => {
     expect(await makeService(houseRentRepo).getHouseRents()).toEqual({ houseRents: [{ id: 'h' }] })
   })
 
+  it('getHouseRents paginates with limit+1 lookahead and reports hasMore', async () => {
+    const find = jest.fn().mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+    const res = await makeService(repo({ find })).getHouseRents({ page: 2, limit: 2 })
+    expect(res).toEqual({ houseRents: [{ id: 'a' }, { id: 'b' }], hasMore: true })
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ skip: 2, take: 3 }))
+  })
+
+  it('getHouseRents reports hasMore=false on the last page', async () => {
+    const find = jest.fn().mockResolvedValue([{ id: 'a' }])
+    expect(await makeService(repo({ find })).getHouseRents({ limit: 2 })).toEqual({
+      houseRents: [{ id: 'a' }],
+      hasMore: false,
+    })
+  })
+
   it('getHouseRentUsers lists member users', async () => {
     const userRepo = repo({ createQueryBuilder: jest.fn(() => qb([{ id: 'u' }])) })
     expect(await makeService(repo(), repo(), userRepo).getHouseRentUsers()).toEqual({

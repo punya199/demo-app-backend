@@ -32,7 +32,7 @@ describe('HouseRentController', () => {
     expect(await controller.getHouseRentUser('u')).toBe('user')
     expect(await controller.getHouseRentUsers()).toBe('users')
     expect(await controller.getHouseRent('h')).toBe('one')
-    expect(await controller.getHouseRents()).toBe('list')
+    expect(await controller.getHouseRents({})).toBe('list')
     expect(await controller.deleteHouseRent('h')).toBe('deleted')
     expect(service.getHouseRentUser).toHaveBeenCalledWith('u')
     expect(service.deleteHouseRent).toHaveBeenCalledWith('h')
