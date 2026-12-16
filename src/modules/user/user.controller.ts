@@ -105,11 +105,13 @@ export class UserController {
     return this.passwordResetService.resetPassword(dto.token, dto.newPassword)
   }
 
+  @AuthUser(UserRole.ADMIN)
   @Get(':userId/permissions')
   getUserPermissions(@Param('userId', ParseUUIDPipe) userId: string) {
     return this.userService.getUserPermissions(userId)
   }
 
+  @AuthUser(UserRole.ADMIN)
   @Get(':userId')
   getUser(@Param('userId', ParseUUIDPipe) userId: string) {
     return this.userService.getUser(userId)
