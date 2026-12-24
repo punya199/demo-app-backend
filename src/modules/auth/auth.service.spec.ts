@@ -22,7 +22,7 @@ const appCfg = {
 
 describe('AuthService', () => {
   let service: AuthService
-  let userRepo: { findOne: jest.Mock; save: jest.Mock }
+  let userRepo: { findOne: jest.Mock; save: jest.Mock; update: jest.Mock }
   let kv: InMemoryKvStore
   let authenticationService: { signToken: jest.Mock }
   let jwtService: { sign: jest.Mock }
@@ -40,7 +40,7 @@ describe('AuthService', () => {
   })
 
   beforeEach(async () => {
-    userRepo = { findOne: jest.fn(), save: jest.fn() }
+    userRepo = { findOne: jest.fn(), save: jest.fn(), update: jest.fn() }
     kv = new InMemoryKvStore()
     authenticationService = {
       signToken: jest.fn().mockResolvedValue({ accessToken: 'access', refreshToken: 'refresh' }),
@@ -103,6 +103,10 @@ describe('AuthService', () => {
     })
     expect(result.accessToken).toBe('access')
     expect(authenticationService.signToken).toHaveBeenCalled()
+    expect(userRepo.update).toHaveBeenCalledWith(
+      baseUser.id,
+      expect.objectContaining({ latestSignInAt: expect.any(Date) })
+    )
   })
 
   it('rejects a wrong password without blocking on the first attempts', async () => {
