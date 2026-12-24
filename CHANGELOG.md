@@ -1,3 +1,10 @@
+## [1.71.1](https://github.com/punya199/demo-app-backend/compare/v1.71.0...v1.71.1) (2026-12-24)
+
+
+### Fix
+
+* scope house rent get and list to member house rents unless super admin ([3630e84](https://github.com/punya199/demo-app-backend/commit/3630e84c4dcadd032517dfe1eebd0db35354d872))
+
 # [1.71.0](https://github.com/punya199/demo-app-backend/compare/v1.70.1...v1.71.0) (2026-12-16)
 
 
