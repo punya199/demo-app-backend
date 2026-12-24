@@ -258,6 +258,8 @@ export class AuthService {
   }
 
   async issueTokens(user: Pick<UserEntity, 'id' | 'username' | 'role'>) {
+    // update(), not save(): a sign-in is not an edit, so no audit/updater bookkeeping.
+    await this.userRepo.update(user.id, { latestSignInAt: new Date() })
     const payload: IAppJwtPayload = {
       sub: user.id,
       username: user.username,
