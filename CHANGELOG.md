@@ -1,3 +1,10 @@
+# [1.72.0](https://github.com/punya199/demo-app-backend/compare/v1.71.1...v1.72.0) (2026-12-24)
+
+
+### New
+
+* record latest_sign_in_at on every successful sign-in ([ae3ae4f](https://github.com/punya199/demo-app-backend/commit/ae3ae4f59eb7c888622ba3e4285c039932f66d94))
+
 ## [1.71.1](https://github.com/punya199/demo-app-backend/compare/v1.71.0...v1.71.1) (2026-12-24)
 
 
