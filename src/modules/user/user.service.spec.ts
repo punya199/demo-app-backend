@@ -167,6 +167,17 @@ describe('UserService', () => {
     })
   })
 
+  describe('getUser', () => {
+    it('selects the nickname so the detail page can show the display name', async () => {
+      userRepo.findOne.mockResolvedValue({ id: 'u-1', username: 'a', nickname: 'Nick' })
+      const { user } = await service.getUser('u-1')
+      expect(user?.nickname).toBe('Nick')
+      expect(userRepo.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ select: expect.objectContaining({ nickname: true }) })
+      )
+    })
+  })
+
   describe('getUsers', () => {
     it('marks each user with the linked Google and LINE emails, or unlinked', async () => {
       userRepo.find.mockResolvedValue([

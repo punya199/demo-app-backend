@@ -186,6 +186,7 @@ export class UserService {
         username: true,
         role: true,
         status: true,
+        nickname: true,
       },
       where: { id: userId },
     })
