@@ -1,3 +1,10 @@
+## [1.72.1](https://github.com/punya199/demo-app-backend/compare/v1.72.0...v1.72.1) (2026-12-24)
+
+
+### Fix
+
+* return the nickname from GET /users/:userId so the detail page shows the display name ([4ad3fb5](https://github.com/punya199/demo-app-backend/commit/4ad3fb543aaa4ee5cf0113e60386c351be507cce))
+
 # [1.72.0](https://github.com/punya199/demo-app-backend/compare/v1.71.1...v1.72.0) (2026-12-24)
 
 
