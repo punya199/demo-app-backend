@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { chain, groupBy, keyBy, round } from 'lodash'
 import { EntityManager, In, Not, Repository } from 'typeorm'
@@ -6,7 +6,8 @@ import { AttachmentEntity } from '../../db/entities/attachment.entity'
 import { HouseRentEntity } from '../../db/entities/house-rent'
 import { HouseRentDetailEntity } from '../../db/entities/house-rent-detail.entity'
 import { HouseRentMemberEntity } from '../../db/entities/house-rent-member.entity'
-import { UserEntity } from '../../db/entities/user.entity'
+import { UserEntity, UserRole } from '../../db/entities/user.entity'
+import { IAppJwtPayload } from '../auth/auth.interface'
 import { CreateHouseRentBodyDto } from './dto/create-house-rent.dto'
 import { EditHouseRentBodyDto } from './dto/edit-house-rent.dto'
 
@@ -130,7 +131,22 @@ export class HouseRentService {
     return { houseRent }
   }
 
-  async getHouseRent(houseRentId: string) {
+  // Super admins see every house rent (undefined = no restriction); everyone else only the ones
+  // they are a member of.
+  private async getAccessibleHouseRentIds(user: IAppJwtPayload) {
+    if (user.role === UserRole.SUPER_ADMIN) return undefined
+    const members = await this.houseRentMemberRepository.find({
+      select: { houseRentId: true },
+      where: { userId: user.sub },
+    })
+    return members.map(member => member.houseRentId)
+  }
+
+  async getHouseRent(houseRentId: string, user: IAppJwtPayload) {
+    const accessibleIds = await this.getAccessibleHouseRentIds(user)
+    if (accessibleIds && !accessibleIds.includes(houseRentId)) {
+      throw new NotFoundException('House rent not found')
+    }
     const houseRent = await this.houseRentRepository.findOne({
       where: { id: houseRentId },
       relations: ['rents', 'members'],
@@ -193,8 +209,13 @@ export class HouseRentService {
     }
   }
 
-  async getHouseRents({ page = 1, limit }: { page?: number; limit?: number } = {}) {
+  async getHouseRents(
+    user: IAppJwtPayload,
+    { page = 1, limit }: { page?: number; limit?: number } = {}
+  ) {
+    const accessibleIds = await this.getAccessibleHouseRentIds(user)
     const houseRents = await this.houseRentRepository.find({
+      ...(accessibleIds ? { where: { id: In(accessibleIds) } } : {}),
       select: {
         id: true,
         name: true,

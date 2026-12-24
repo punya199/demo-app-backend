@@ -11,7 +11,8 @@ import {
 } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { EnumPermissionFeatureName } from '../../db/entities/permissions'
-import { AuthUserPermission } from '../auth/auth.decorator'
+import { AuthUserPermission, ReqUser } from '../auth/auth.decorator'
+import { IAppJwtPayload } from '../auth/auth.interface'
 import { CreateHouseRentBodyDto } from './dto/create-house-rent.dto'
 import { EditHouseRentBodyDto } from './dto/edit-house-rent.dto'
 import { GetHouseRentsQueryDto } from './dto/get-house-rents-query.dto'
@@ -90,8 +91,11 @@ export class HouseRentController {
     action: { canRead: true },
   })
   @Get(':houseRentId')
-  async getHouseRent(@Param('houseRentId', ParseUUIDPipe) houseRentId: string) {
-    return this.houseRentService.getHouseRent(houseRentId)
+  async getHouseRent(
+    @Param('houseRentId', ParseUUIDPipe) houseRentId: string,
+    @ReqUser() user: IAppJwtPayload
+  ) {
+    return this.houseRentService.getHouseRent(houseRentId, user)
   }
 
   @AuthUserPermission({
@@ -99,8 +103,8 @@ export class HouseRentController {
     action: { canRead: true },
   })
   @Get()
-  async getHouseRents(@Query() query: GetHouseRentsQueryDto) {
-    return this.houseRentService.getHouseRents(query)
+  async getHouseRents(@Query() query: GetHouseRentsQueryDto, @ReqUser() user: IAppJwtPayload) {
+    return this.houseRentService.getHouseRents(user, query)
   }
 
   @AuthUserPermission({

@@ -31,8 +31,11 @@ describe('HouseRentController', () => {
     expect(await controller.getHouseRentOverview()).toBe('overview')
     expect(await controller.getHouseRentUser('u')).toBe('user')
     expect(await controller.getHouseRentUsers()).toBe('users')
-    expect(await controller.getHouseRent('h')).toBe('one')
-    expect(await controller.getHouseRents({})).toBe('list')
+    const user = { sub: 'u', role: 'user' } as never
+    expect(await controller.getHouseRent('h', user)).toBe('one')
+    expect(await controller.getHouseRents({}, user)).toBe('list')
+    expect(service.getHouseRent).toHaveBeenCalledWith('h', user)
+    expect(service.getHouseRents).toHaveBeenCalledWith(user, {})
     expect(await controller.deleteHouseRent('h')).toBe('deleted')
     expect(service.getHouseRentUser).toHaveBeenCalledWith('u')
     expect(service.deleteHouseRent).toHaveBeenCalledWith('h')

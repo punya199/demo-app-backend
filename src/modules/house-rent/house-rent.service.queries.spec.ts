@@ -1,8 +1,14 @@
-import { BadRequestException } from '@nestjs/common'
+import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { AttachmentEntity } from '../../db/entities/attachment.entity'
 import { HouseRentDetailEntity } from '../../db/entities/house-rent-detail.entity'
 import { HouseRentMemberEntity } from '../../db/entities/house-rent-member.entity'
+import { UserRole } from '../../db/entities/user.entity'
 import { HouseRentService } from './house-rent.service'
+
+const admin = { sub: 'sa', role: UserRole.SUPER_ADMIN } as never
+const member = { sub: 'u1', role: UserRole.USER } as never
+const memberRepoOf = (houseRentIds: string[]) =>
+  repo({ find: jest.fn().mockResolvedValue(houseRentIds.map(houseRentId => ({ houseRentId }))) })
 
 // Query builder stub: every chained call returns itself, terminals resolve to `result`.
 const qb = (result: unknown) => {
@@ -115,7 +121,7 @@ describe('HouseRentService.getHouseRent', () => {
         { id: 'a2', attachableId: 'd1', attachableType: 'house_rent_detail' },
       ]),
     })
-    const { houseRent } = await makeService(houseRentRepo, attachmentRepo).getHouseRent('h')
+    const { houseRent } = await makeService(houseRentRepo, attachmentRepo).getHouseRent('h', admin)
     expect(houseRent.attachments.map((a: { id: string }) => a.id)).toEqual(['a1'])
     expect(houseRent.rents?.map((r: { attachments: unknown[] }) => r.attachments.length)).toEqual([
       1, 0,
@@ -125,34 +131,73 @@ describe('HouseRentService.getHouseRent', () => {
   it('only queries house-level attachments when there are no details', async () => {
     const houseRentRepo = repo({ findOne: jest.fn().mockResolvedValue({ id: 'h' }) })
     const attachmentRepo = repo()
-    await makeService(houseRentRepo, attachmentRepo).getHouseRent('h')
+    await makeService(houseRentRepo, attachmentRepo).getHouseRent('h', admin)
     expect((attachmentRepo.find.mock.calls[0] as [{ where: unknown[] }])[0].where).toHaveLength(1)
   })
 
   it('handles a missing house rent', async () => {
     const { houseRent } = await makeService(
       repo({ findOne: jest.fn().mockResolvedValue(null) })
-    ).getHouseRent('missing')
+    ).getHouseRent('missing', admin)
     expect(houseRent.attachments).toEqual([])
+  })
+})
+
+describe('HouseRentService access scoping', () => {
+  it('getHouseRent returns a house rent the member belongs to', async () => {
+    const houseRentRepo = repo({ findOne: jest.fn().mockResolvedValue({ id: 'h' }) })
+    const svc = makeService(houseRentRepo, repo(), repo(), memberRepoOf(['h']))
+    expect((await svc.getHouseRent('h', member)).houseRent.id).toBe('h')
+  })
+
+  it('getHouseRent throws NotFound for a non-member without querying the house rent', async () => {
+    const houseRentRepo = repo()
+    const svc = makeService(houseRentRepo, repo(), repo(), memberRepoOf(['other']))
+    await expect(svc.getHouseRent('h', member)).rejects.toThrow(NotFoundException)
+    expect(houseRentRepo.findOne).not.toHaveBeenCalled()
+  })
+
+  it('getHouseRent skips the membership lookup for a super admin', async () => {
+    const memberRepo = memberRepoOf([])
+    const houseRentRepo = repo({ findOne: jest.fn().mockResolvedValue({ id: 'h' }) })
+    await makeService(houseRentRepo, repo(), repo(), memberRepo).getHouseRent('h', admin)
+    expect(memberRepo.find).not.toHaveBeenCalled()
+  })
+
+  it('getHouseRents restricts a non-superadmin to their memberships', async () => {
+    const find = jest.fn().mockResolvedValue([])
+    await makeService(repo({ find }), repo(), repo(), memberRepoOf(['h1', 'h2'])).getHouseRents(
+      member
+    )
+    const [arg] = find.mock.calls[0] as [{ where: { id: { value: string[] } } }]
+    expect(arg.where.id.value).toEqual(['h1', 'h2'])
+  })
+
+  it('getHouseRents applies no id filter for a super admin', async () => {
+    const find = jest.fn().mockResolvedValue([])
+    await makeService(repo({ find })).getHouseRents(admin)
+    expect((find.mock.calls[0] as [{ where?: unknown }])[0].where).toBeUndefined()
   })
 })
 
 describe('HouseRentService simple queries', () => {
   it('getHouseRents lists house rents', async () => {
     const houseRentRepo = repo({ find: jest.fn().mockResolvedValue([{ id: 'h' }]) })
-    expect(await makeService(houseRentRepo).getHouseRents()).toEqual({ houseRents: [{ id: 'h' }] })
+    expect(await makeService(houseRentRepo).getHouseRents(admin)).toEqual({
+      houseRents: [{ id: 'h' }],
+    })
   })
 
   it('getHouseRents paginates with limit+1 lookahead and reports hasMore', async () => {
     const find = jest.fn().mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
-    const res = await makeService(repo({ find })).getHouseRents({ page: 2, limit: 2 })
+    const res = await makeService(repo({ find })).getHouseRents(admin, { page: 2, limit: 2 })
     expect(res).toEqual({ houseRents: [{ id: 'a' }, { id: 'b' }], hasMore: true })
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ skip: 2, take: 3 }))
   })
 
   it('getHouseRents reports hasMore=false on the last page', async () => {
     const find = jest.fn().mockResolvedValue([{ id: 'a' }])
-    expect(await makeService(repo({ find })).getHouseRents({ limit: 2 })).toEqual({
+    expect(await makeService(repo({ find })).getHouseRents(admin, { limit: 2 })).toEqual({
       houseRents: [{ id: 'a' }],
       hasMore: false,
     })
