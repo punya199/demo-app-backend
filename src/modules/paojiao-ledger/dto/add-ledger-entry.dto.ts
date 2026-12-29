@@ -31,4 +31,9 @@ export class AddLedgerEntryDto {
   @IsString()
   @IsOptional()
   note?: string
+
+  // Close date of an earlier round this payment belongs to; '' or missing = the round its row is in.
+  @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { message: 'round must be YYYY-MM-DD or empty' })
+  @IsOptional()
+  round?: string
 }

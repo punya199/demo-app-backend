@@ -20,6 +20,9 @@ const COL = {
   OUT_CASH: 4,
   OUT_BANK: 5,
   NOTE: 6,
+  // H - the close date of an earlier round this entry belongs to, blank = the round its row sits
+  // in. Took over a column of hand-written notes, cleared with the user's OK on 2026-12-29.
+  ROUND: 7,
   WD1_DATE: 12, // M - withdrawal table for the first person (น้าปุ้ม)
   WD1_BANK: 13,
   WD1_CASH: 14,
@@ -80,6 +83,11 @@ function resolveDate(row: Cell[], lastDate: string): string {
   return toText(cell) === '' ? lastDate : toIsoDate(cell)
 }
 
+// Only a real date cell counts - anything else left in column H is treated as blank.
+function toRoundDate(v: Cell): string {
+  return typeof v === 'number' ? toIsoDate(v) : ''
+}
+
 export function parseEntries(grid: Grid): LedgerEntry[] {
   const entries: LedgerEntry[] = []
   let id = 1
@@ -98,6 +106,7 @@ export function parseEntries(grid: Grid): LedgerEntry[] {
       outCash: toNumber(row[COL.OUT_CASH]),
       outBank: toNumber(row[COL.OUT_BANK]),
       note: toText(row[COL.NOTE]),
+      round: toRoundDate(row[COL.ROUND]),
     })
   }
   return entries
@@ -112,23 +121,51 @@ export function parseEntries(grid: Grid): LedgerEntry[] {
 // closing a round no longer requires editing the sheet by hand.
 export const OIL_SALE_ITEM = 'ขาย น้ำมัน'
 
+// A payment made after a sale can belong to an earlier round (the supplier only sent the bill
+// later) - `entry.round` names that round by its close date and moves the entry out of the round
+// its row sits in. Only a round that closed above the entry's row counts, so a stale or mistyped
+// date simply falls back to the row's own round. The oil-sale rows themselves always stay put:
+// they are what defines the rounds.
 export function deriveRounds(entries: LedgerEntry[]): {
   rounds: LedgerRound[]
   lastRoundRow: number
 } {
-  const rounds: LedgerRound[] = []
+  const blocks: { date: string; fromRow: number; toRow: number }[] = []
   let fromRow = entries[0]?.row ?? TABLE_START_ROW
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
     if (entry.item !== OIL_SALE_ITEM) continue
     if (entries[i + 1]?.item === OIL_SALE_ITEM) continue // same settlement continues on the next row
-    const block = entries.filter(e => e.row >= fromRow && e.row <= entry.row)
-    const profit = sum(block, e => e.inCash + e.inBank) - sum(block, e => e.outCash + e.outBank)
-    rounds.push({ date: entry.date, fromRow, toRow: entry.row, profit })
+    blocks.push({ date: entry.date, fromRow, toRow: entry.row })
     fromRow = entry.row + 1
   }
-  const lastRoundRow = rounds.length ? rounds[rounds.length - 1].toRow : 0
+
+  const members: LedgerEntry[][] = blocks.map(() => [])
+  for (const entry of entries) {
+    const target = assignedRoundIndex(entry, blocks)
+    if (target !== -1) members[target].push(entry)
+  }
+
+  const rounds = blocks.map((b, i) => ({
+    ...b,
+    rows: members[i].map(e => e.row),
+    profit: sum(members[i], e => e.inCash + e.inBank) - sum(members[i], e => e.outCash + e.outBank),
+  }))
+  const lastRoundRow = blocks.length ? blocks[blocks.length - 1].toRow : 0
   return { rounds, lastRoundRow }
+}
+
+// Index of the round an entry counts toward, or -1 while its round is still open.
+function assignedRoundIndex(
+  entry: LedgerEntry,
+  blocks: { date: string; fromRow: number; toRow: number }[]
+): number {
+  if (entry.round && entry.item !== OIL_SALE_ITEM) {
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      if (blocks[i].toRow < entry.row && blocks[i].date === entry.round) return i
+    }
+  }
+  return blocks.findIndex(b => entry.row >= b.fromRow && entry.row <= b.toRow)
 }
 
 export function parseRounds(grid: Grid): { rounds: LedgerRound[]; lastRoundRow: number } {

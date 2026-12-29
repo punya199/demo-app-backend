@@ -10,6 +10,7 @@ export interface LedgerEntry {
   outCash: number
   outBank: number
   note: string
+  round: string // close date of the earlier round this counts toward, '' = the round its row is in
   rev?: string // set by getLedger only, see ledger-row-rev.ts
 }
 
@@ -17,6 +18,7 @@ export interface LedgerRound {
   date: string
   fromRow: number
   toRow: number
+  rows: number[] // every entry row counted in this round, including ones assigned from later rows
   profit: number
 }
 
