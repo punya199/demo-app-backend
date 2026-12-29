@@ -82,6 +82,7 @@ describe('ledger-sheet-parser', () => {
         outCash: 0,
         outBank: 0,
         note: '',
+        round: '',
       })
       expect(entries[4]).toEqual({
         id: 5,
@@ -93,6 +94,7 @@ describe('ledger-sheet-parser', () => {
         outCash: 0,
         outBank: 0,
         note: '',
+        round: '',
       })
     })
 
@@ -107,8 +109,8 @@ describe('ledger-sheet-parser', () => {
     it('only closes a round on the last row of an unbroken run of the oil-sale item', () => {
       const { rounds, lastRoundRow } = parseRounds(buildLiveGrid())
       expect(rounds).toEqual([
-        { date: '2025-01-02', fromRow: 5, toRow: 7, profit: 900 },
-        { date: '2025-01-03', fromRow: 8, toRow: 9, profit: 800 },
+        { date: '2025-01-02', fromRow: 5, toRow: 7, rows: [5, 6, 7], profit: 900 },
+        { date: '2025-01-03', fromRow: 8, toRow: 9, rows: [8, 9], profit: 800 },
       ])
       expect(lastRoundRow).toBe(9)
     })
@@ -124,8 +126,40 @@ describe('ledger-sheet-parser', () => {
       grid.push(row({ 0: D['2025-01-05'], 1: OIL_SALE_ITEM, 3: 400 })) // row11 - today's new sale, nothing manually flagged
       const { rounds, lastRoundRow } = parseRounds(grid)
       expect(rounds).toHaveLength(3)
-      expect(rounds[2]).toEqual({ date: '2025-01-05', fromRow: 10, toRow: 11, profit: 250 }) // 400 in - 150 out
+      expect(rounds[2]).toEqual({
+        date: '2025-01-05',
+        fromRow: 10,
+        toRow: 11,
+        rows: [10, 11],
+        profit: 250, // 400 in - 150 out
+      })
       expect(lastRoundRow).toBe(11)
+    })
+
+    it('counts a later payment in the earlier round named in column H', () => {
+      const grid = buildLiveGrid()
+      // row10 - paid after round 2 closed, for oil used in round 1
+      grid[9] = row({ 0: D['2025-01-04'], 1: 'มัน ติ๊ก', 5: 150, 7: D['2025-01-02'] })
+      const { rounds, lastRoundRow } = parseRounds(grid)
+      expect(rounds.map(r => [r.rows, r.profit])).toEqual([
+        [[5, 6, 7, 10], 750], // 900 - 150
+        [[8, 9], 800],
+      ])
+      expect(lastRoundRow).toBe(9) // still the last oil-sale row, not the moved payment
+    })
+
+    it('ignores a column H date that is no earlier closed round, or sits on an oil-sale row', () => {
+      const grid = buildLiveGrid()
+      grid[7][7] = D['2025-01-03'] // row8 names its own round, which closes BELOW it
+      grid[8][7] = D['2025-01-02'] // row9 is the oil sale that closes round 2
+      grid[9] = row({ 0: D['2025-01-04'], 1: 'มัน ติ๊ก', 5: 150, 7: D['2025-01-01'] }) // no such round
+      grid.push(row({ 0: D['2025-01-04'], 1: 'อื่นๆ', 5: 5, 7: 'เงินได้' })) // old note text
+      const { rounds } = parseRounds(grid)
+      expect(rounds.map(r => r.rows)).toEqual([
+        [5, 6, 7],
+        [8, 9],
+      ])
+      expect(parseEntries(grid)[6].round).toBe('') // text in H reads as blank
     })
   })
 
@@ -141,6 +175,7 @@ describe('ledger-sheet-parser', () => {
       outCash: 0,
       outBank: 0,
       note: '',
+      round: '',
     })
 
     it('returns null when the entry is already in date order', () => {

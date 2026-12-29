@@ -34,9 +34,10 @@ import {
   parseRounds,
   parseWages,
   parseWithdrawals,
+  OIL_SALE_ITEM,
   TABLE_START_ROW,
 } from './ledger-sheet-parser'
-import { LedgerData, LedgerPerson } from './paojiao-ledger.interface'
+import { LedgerData, LedgerEntry, LedgerPerson } from './paojiao-ledger.interface'
 
 // Confirmed with the user 2026-08-19: only this tab is live data. "สำเนาของ ชีต1" is a manual
 // backup copy that has already drifted from it and must not be read. Renamed from "ชีต1" to
@@ -99,6 +100,7 @@ function entryRowValues(entry: {
   outCash?: number
   outBank?: number
   note?: string
+  round?: string
 }): (string | number)[] {
   return [
     isoDateToExcelSerial(entry.date),
@@ -108,7 +110,31 @@ function entryRowValues(entry: {
     entry.outCash || '',
     entry.outBank || '',
     entry.note || '',
+    entry.round ? isoDateToExcelSerial(entry.round) : '',
   ]
+}
+
+// Column H (the entry's assigned round) travels with the row, so every entries-table write covers
+// A-H - a move or delete that rewrote only A-G would leave the round behind on the wrong entry.
+const ENTRY_BLANK_ROW = ['', '', '', '', '', '', '', '']
+
+// The round picker only offers rounds that already closed on or before the payment's date, and
+// never on an oil-sale row (those are what close a round). deriveRounds would quietly ignore a bad
+// value anyway; refusing it here just stops a wrong date from being written into the sheet.
+function assertRoundAssignable(
+  entries: LedgerEntry[],
+  dto: { date: string; item: string; round?: string }
+): void {
+  if (!dto.round) return
+  if (dto.item === OIL_SALE_ITEM) {
+    throw new BadRequestException('รายการขายน้ำมันย้ายไปนับในรอบอื่นไม่ได้')
+  }
+  const closed = deriveRounds(entries).rounds.some(r => r.date === dto.round)
+  if (!closed || dto.round > dto.date) {
+    throw new BadRequestException(
+      'รอบที่เลือกต้องเป็นรอบที่ปิดแล้ว ในวันเดียวกันหรือก่อนวันที่ของรายการ'
+    )
+  }
 }
 
 @Injectable()
@@ -272,7 +298,7 @@ export class PaojiaoLedgerService {
   }
 
   // Writes go to an exact, precomputed row via values.update - NOT values.append with
-  // insertDataOption: INSERT_ROWS. This sheet has four different logical tables (entries A-G,
+  // insertDataOption: INSERT_ROWS. This sheet has four different logical tables (entries A-H,
   // withdrawals M-T, wages Y-Z, plus the round-marker column I) packed into the same row-number
   // space at different lengths. INSERT_ROWS performs a real row insert - it shifts *every*
   // column of that row and below, not just the table being appended to - so appending to the
@@ -286,11 +312,12 @@ export class PaojiaoLedgerService {
     const sheets = getSheetsClient()
     const spreadsheetId = appConfig.GOOGLE_SHEETS_SPREADSHEET_ID
     const entries = parseEntries(await this.fetchLiveGrid(sheets, spreadsheetId))
+    assertRoundAssignable(entries, dto)
     const nextRow = entries.length ? entries[entries.length - 1].row + 1 : TABLE_START_ROW
     this.logSheetWrite('addEntry', { row: nextRow, before: null, after: entryRowValues(dto) })
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: `'${LIVE_SHEET_NAME}'!A${nextRow}:G${nextRow}`,
+      range: `'${LIVE_SHEET_NAME}'!A${nextRow}:H${nextRow}`,
       valueInputOption: 'RAW',
       requestBody: { values: [entryRowValues(dto)] },
     })
@@ -316,7 +343,14 @@ export class PaojiaoLedgerService {
     // whether it was this call's own doing or something else entirely.
     const grid = await this.fetchLiveGrid(sheets, spreadsheetId)
     const entries = parseEntries(grid)
-    this.requireRow(entries, row, rev, `No entry found at row ${row}`)
+    const target = this.requireRow(entries, row, rev, `No entry found at row ${row}`)
+    assertRoundAssignable(entries, dto)
+    // A page loaded before the round picker existed doesn't send `round` - keep what the row has
+    // rather than wiping it (deriveRounds ignores it if the edit made it no longer fit).
+    const values = {
+      ...dto,
+      round: dto.round ?? (dto.item === OIL_SALE_ITEM ? '' : target.round),
+    }
     // Same-day rows typed by hand leave the date blank and inherit it from the row above, so
     // re-dating this row would silently re-date them too - pin the next row's own date first.
     const next = entries.find(e => e.row === row + 1)
@@ -330,14 +364,14 @@ export class PaojiaoLedgerService {
     }
     this.logSheetWrite('editEntry', {
       row,
-      before: grid[row - 1]?.slice(0, 7) ?? null,
-      after: entryRowValues(dto),
+      before: grid[row - 1]?.slice(0, 8) ?? null,
+      after: entryRowValues(values),
     })
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: `'${LIVE_SHEET_NAME}'!A${row}:G${row}`,
+      range: `'${LIVE_SHEET_NAME}'!A${row}:H${row}`,
       valueInputOption: 'RAW',
-      requestBody: { values: [entryRowValues(dto)] },
+      requestBody: { values: [entryRowValues(values)] },
     })
     // Rounds are computed from row position, not date (see the design handoff spec), so a date
     // edit that leaves the row out of date order would otherwise silently misattribute this
@@ -371,7 +405,7 @@ export class PaojiaoLedgerService {
     })
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: `'${LIVE_SHEET_NAME}'!A${plan.fromRow}:G${plan.toRow}`,
+      range: `'${LIVE_SHEET_NAME}'!A${plan.fromRow}:H${plan.toRow}`,
       valueInputOption: 'RAW',
       requestBody: { values: plan.entries.map(entryRowValues) },
     })
@@ -381,7 +415,8 @@ export class PaojiaoLedgerService {
   // deleted one has to move up one row. Rows already inside a closed round are historical
   // settlements the user has already acted on (profit taken, shares split) - shifting them is a
   // correctness risk even though round profit is derived fresh each read, so only entries after
-  // the last closed round (row > lastRoundRow) can be deleted safely.
+  // the last closed round (row > lastRoundRow) can be deleted safely - including one assigned to an
+  // earlier round, which then simply drops out of that round's profit.
   @WithSheetLock
   async deleteEntry(row: number, rev?: string): Promise<void> {
     this.assertGoogleSheetsConfigured()
@@ -400,7 +435,7 @@ export class PaojiaoLedgerService {
 
     const lastRow = entries[entries.length - 1].row
     const following = entries.filter(e => e.row > row)
-    const values = [...following.map(entryRowValues), ['', '', '', '', '', '', '']]
+    const values = [...following.map(entryRowValues), ENTRY_BLANK_ROW]
     this.logSheetWrite('deleteEntry', {
       row,
       range: `${row}:${lastRow}`,
@@ -409,7 +444,7 @@ export class PaojiaoLedgerService {
     })
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: `'${LIVE_SHEET_NAME}'!A${row}:G${lastRow}`,
+      range: `'${LIVE_SHEET_NAME}'!A${row}:H${lastRow}`,
       valueInputOption: 'RAW',
       requestBody: { values },
     })

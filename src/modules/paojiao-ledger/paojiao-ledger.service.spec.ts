@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common'
+import { BadRequestException, ConflictException } from '@nestjs/common'
 import { Repository } from 'typeorm'
 import { LedgerItemEntity } from '../../db/entities/ledger-item.entity'
 import { InMemoryKvStore } from '../kv-store/in-memory-kv-store'
@@ -123,6 +123,63 @@ describe('PaojiaoLedgerService writes', () => {
     await expect(service.deleteWithdrawal('ปัญญา', 5, withdrawals[0].rev)).rejects.toThrow(
       ConflictException
     )
+  })
+
+  describe('assigning an entry to an earlier round', () => {
+    const sale = (date: string, amount: number) => ({ date, item: 'ขาย น้ำมัน', inCash: amount })
+    const H = columnIndex('H')
+
+    beforeEach(async () => {
+      await service.addEntry(entry('2026-07-01', 'มัน', 100))
+      await service.addEntry(sale('2026-07-02', 500)) // round 1 closes at row 6
+      await service.addEntry(entry('2026-07-03', 'มัน', 50))
+      await service.addEntry(sale('2026-07-04', 300)) // round 2 closes at row 8
+    })
+
+    it('moves a later payment into the round it names and rewrites that round in column I', async () => {
+      await service.addEntry({ ...entry('2026-07-05', 'มัน ค้างจ่าย', 30), round: '2026-07-02' })
+      const { rounds, entries } = await service.getLedger()
+      expect(rounds.map(r => r.profit)).toEqual([370, 250]) // 500 - 100 - 30
+      expect(entries[4]).toMatchObject({ row: 9, round: '2026-07-02' })
+      expect(grid[8][H]).toBe(isoDateToExcelSerial('2026-07-02'))
+      expect(grid[5][columnIndex('I')]).toBe(370)
+    })
+
+    it('keeps the round with its entry when rows shift on a backdated add or a delete', async () => {
+      await service.addEntry({ ...entry('2026-07-06', 'มัน ค้างจ่าย', 30), round: '2026-07-02' })
+      await service.addEntry(entry('2026-07-05', 'ค่าไฟ', 10)) // lands above it, pushing it to row 10
+      expect(grid[8][H]).toBe('')
+      expect(grid[9][H]).toBe(isoDateToExcelSerial('2026-07-02'))
+
+      const { entries } = await service.getLedger()
+      await service.deleteEntry(9, entries[4].rev) // it moves back up to row 9
+      const after = await service.getLedger()
+      expect(after.entries[4]).toMatchObject({ row: 9, item: 'มัน ค้างจ่าย', round: '2026-07-02' })
+      expect(grid[9]?.[H] ?? '').toBe('')
+      expect(after.rounds[0].profit).toBe(370)
+    })
+
+    it('keeps the round when an edit does not send one', async () => {
+      await service.addEntry({ ...entry('2026-07-05', 'มัน ค้างจ่าย', 30), round: '2026-07-02' })
+      await service.editEntry(9, entry('2026-07-05', 'มัน ค้างจ่าย', 40))
+      expect((await service.getLedger()).entries[4]).toMatchObject({
+        outCash: 40,
+        round: '2026-07-02',
+      })
+      await service.editEntry(9, { ...entry('2026-07-05', 'มัน ค้างจ่าย', 40), round: '' })
+      expect((await service.getLedger()).entries[4].round).toBe('')
+    })
+
+    it('refuses a round that is not closed yet, after the entry date, or on an oil sale', async () => {
+      const add = (round: string, date = '2026-07-05', item = 'มัน') =>
+        service.addEntry({ ...entry(date, item, 1), round })
+      await expect(add('2026-07-03')).rejects.toThrow(BadRequestException) // no round closed then
+      await expect(add('2026-07-04', '2026-07-03')).rejects.toThrow(BadRequestException)
+      await expect(add('2026-07-02', '2026-07-05', 'ขาย น้ำมัน')).rejects.toThrow(
+        BadRequestException
+      )
+      expect(await items()).toHaveLength(4)
+    })
   })
 
   it('remembers the profit ratio, 50 until one is saved', async () => {
