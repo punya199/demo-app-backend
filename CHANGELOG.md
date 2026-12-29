@@ -1,3 +1,10 @@
+# [1.73.0](https://github.com/punya199/demo-app-backend/compare/v1.72.1...v1.73.0) (2026-12-29)
+
+
+### New
+
+* let a late payment count toward an earlier oil-sale round ([7362d68](https://github.com/punya199/demo-app-backend/commit/7362d685cc348bbd6e527867fcee0b267c897bc2))
+
 ## [1.72.1](https://github.com/punya199/demo-app-backend/compare/v1.72.0...v1.72.1) (2026-12-24)
 
 
